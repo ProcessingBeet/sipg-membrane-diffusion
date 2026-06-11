@@ -104,3 +104,4 @@ def bcs_msh_sqre(V):
         )
 
     dofs = locate_dofs_geometrical(V, is_boundary); bcs  = [dirichletbc(default_scalar_type(0), dofs, V)]
+    return bcs
