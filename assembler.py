@@ -78,16 +78,26 @@ def crt_form_dirKacz_possLin_sqreMemMid(
 
     ----------
     mesh - mesh
-    mt - meshtags 2 for inner, not membrane 1, for membrane
-    bcs - dirchlets boundary conditions
-    kpa - difussion parameter
-    f - flux function
-    g - dirichlet boundary condition, None yields 0 dirichlet condition.
-    T - transmission function
-    sgma - penalty parameter for inner facets (DG)
-    petsc_opt - options for linear solver
-    p - degree of polynomials in DG space
-    verbalize - printing additional informations
+    mt - meshtags 
+        2 for inner facets, not the membrane. 1, for the membrane
+    bcs - dirchletbcs
+        dirchlets boundary conditions
+    kpa - callable | Function(V*)
+        difussion parameter
+    f - callable | Function(V*)
+        flux function
+    g - callable | Function(V*) | None
+    dirichlet boundary condition, None yields 0 dirichlet condition.
+    T - callable | Function(V*) | float
+        transmission function
+    sgma - float
+        penalty parameter for inner facets (DG)
+    petsc_opt - dict
+        options for linear solver
+    p - int
+        degree of polynomials in DG space
+    verbalize - bool
+        printing additional informations
 
     returns solution uh
     -----------

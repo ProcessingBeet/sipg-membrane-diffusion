@@ -1,102 +1,81 @@
-"""
-visualization.py – wizualizacja siatki, poddziedzin i rozwiązania przez pv.
-"""
-
 import numpy as np
 import pyvista as pv
-from dolfinx.mesh import locate_entities
+import os
 from dolfinx.plot import vtk_mesh
+from datetime import date
 import matplotlib.pyplot as plt
 
+"""
+Naming: [action]_[obj]_[var]
 
+actions:
+    plt - plot;
+objects:
+    fun - function;
+    err - error, scalar;
+    fcts - facets;
+variation:
+    3d - warped in 3d;
+    diff - plots difference;
+    log - loglog plot;
+    byTag - visualization by meshtags of facets;
 
-def plot_subdomains(mesh):
+Parameters order:
+
+1. function 2. implementation parameters
+
+"""
+
+def plt_fun_3d(uh, factor=1.0, title=None, path=None):
     """
-    Wyświetla siatkę z oznaczonymi poddziedzinami
-    (dół y ≤ 0.5 → marker=1, góra y ≥ 0.5 → marker=2).
+    Shows function in 3d warped. If off screen, saves figure with title.
+    ------------
+    uh     - Function(V)
+    factor - float
+    title  - string, filename (default: fun_plot_DD.MM.YYYY.png)
+    path   - string, directory to save (default: current directory)
     """
-    tdim = mesh.topology.dim
-    num_cells_local = mesh.topology.index_map(tdim).size_local
-
-    cells_0 = locate_entities(mesh, tdim, lambda x: x[1] <= 0.5 + 1e-10)
-    cells_1 = locate_entities(mesh, tdim, lambda x: x[1] >= 0.5 - 1e-10)
-    cells_0 = cells_0[cells_0 < num_cells_local]
-    cells_1 = cells_1[cells_1 < num_cells_local]
-
-    marker = np.zeros(num_cells_local, dtype=np.int32)
-    marker[cells_0] = 1
-    marker[cells_1] = 2
-
-    mesh.topology.create_connectivity(tdim, tdim)
-    topology, cell_types, x = vtk_mesh(
-        mesh, tdim, np.arange(num_cells_local, dtype=np.int32)
-    )
-
-    p = pv.Plotter(window_size=[800, 800])
-    grid = pv.UnstructuredGrid(topology, cell_types, x)
-    grid.cell_data["Marker"] = marker
-    grid.set_active_scalars("Marker")
-    p.add_mesh(grid, show_edges=True)
-
-    if pv.OFF_SCREEN:
-        p.screenshot("subdomains.png")
-    else:
-        p.show()
-
-
-def plot_solution_flat(uh):
-    """Wyświetla rozwiązanie uh jako mapę kolorów (widok z góry)."""
-    from dolfinx.fem import FunctionSpace  # noqa – tylko typ
-
+    today = date.today().strftime("%d.%m.%Y")
+    
     V = uh.function_space
-    mesh = V.mesh
-
-    p = pv.Plotter(window_size=[800, 800])
-    grid = pv.UnstructuredGrid(*vtk_mesh(V))
-    grid.point_data["u"] = uh.x.array.real
-    grid.set_active_scalars("u")
-    p.add_mesh(grid, show_edges=True)
-
-    if pv.OFF_SCREEN:
-        p.screenshot("solution_flat.png")
-    else:
-        p.show()
-
-
-def plot_solution_warped(uh, factor: float = 1.0):
-    """Wyświetla rozwiązanie uh jako powierzchnię 3-D (warp by scalar)."""
-    V = uh.function_space
-
     p = pv.Plotter(window_size=[800, 800])
     grid = pv.UnstructuredGrid(*vtk_mesh(V))
     grid.point_data["u"] = uh.x.array.real
     grid.set_active_scalars("u")
     warped = grid.warp_by_scalar("u", factor=factor)
     p.add_mesh(warped, show_edges=True)
-
+    
+    if title is None:
+        title = f"fun_plot_{today}.png"
+    
+    save_path = os.path.join(path, title) if path is not None else title
+    
     if pv.OFF_SCREEN:
-        p.screenshot("solution_warped.png")
+        p.screenshot(save_path)
     else:
         p.show()
+        if path is not None:
+            p.screenshot(save_path)
     
-def plot_solution_difference(uh1, uh2, warp=False, factor=1.0, absl=False):
+def plt_fun_diff(uh1, uh2=None, absl=False, title=None):
     """
-    Wizualizuje różnicę: uh1 - uh2.
+    Plots difference uh1 - uh2. 
 
     Parameters
     ----------
-    uh1, uh2 : dolfinx.fem.Function
-        Funkcje z tej samej przestrzeni V.
-    warp : bool
-        Jeśli True, stosuje warp_by_scalar.
-    factor : float
-        Skala deformacji (dla warp).
+    uh1, uh2 - dolfinx.fem.Function
+        functions from *the same* space. if uh2 = None, then plots flat uh1
+    absl - bool 
+        if True, takes absolute value
     """
     V = uh1.function_space
     mesh = V.mesh
 
-    # różnica (lokalnie w DOF)
-    diff = uh1.x.array.real - uh2.x.array.real
+    # difference in dofs
+    if uh2 is None:
+        diff = uh1.x.array.real
+    else:
+        diff = uh1.x.array.real - uh2.x.array.real
 
     if absl:
         diff = abs(diff)
@@ -107,41 +86,43 @@ def plot_solution_difference(uh1, uh2, warp=False, factor=1.0, absl=False):
     grid.point_data["diff"] = diff
     grid.set_active_scalars("diff")
 
-    if warp:
-        warped = grid.warp_by_scalar("diff", factor=factor)
-        p.add_mesh(warped, show_edges=True)
-    else:
-        p.add_mesh(grid, show_edges=True)
-
     if pv.OFF_SCREEN:
-        p.screenshot("solution_difference.png")
+        today = date.today().strftime("%d.%m.%Y")
+        title = "fun_diff_plot" + today + ".png"
+        p.screenshot(title)
     else:
         p.show()
 
-def plot_convergence(hs, errors, title="Convergence", xlabel="h", ylabel="Error", tempo=None):
+def plt_err_log(hs, errors, title="Convergence", xlabel="h", ylabel="Error", tempo=None):
     """
-    Rysuje wykres zbieżności w skali log-log.
+    Plots error in log-log.
 
     Parameters
     ----------
-    hs : array-like
-        Rozmiary siatki (h).
-    errors : array-like
-        Błędy (np. L2).
+    hs - array-like
+        parameter
+    errors - array-like
+        error
     """
     plt.figure()
     plt.loglog(hs, errors, marker='o')
     if tempo is not None:
-        plt.loglog(hs, hs**(tempo), marker='o', c='r')
+        plt.loglog(hs, (error[0]/hs[0]) * hs**(tempo), marker='o', c='r')
     plt.xlabel(xlabel)
     plt.ylabel(ylabel)
     plt.title(title)
     plt.grid(True, which="both", linestyle="--", linewidth=0.5)
     plt.show()
 
-def plot_facets_by_tag(mesh, mt):
+def plt_fcts_byTag(mesh, mt):
+    '''
+        Plots facets in mesh, tagged by meshtags mt.
+        ----------
+        mesh - mesh
+        mt - meshtags
+            For facets, one dimension lower than mesh dim.
+    '''
     fdim = mesh.topology.dim - 1
-
     # create facet geometry for plotting
     tdim = mesh.topology.dim
 
