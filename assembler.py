@@ -14,7 +14,7 @@ from formDiscretizations import *
 from topology import bcs_msh_sqre
 
 ''' 
-Naming: [action]_[obj]_[subtype_obj]_[var]
+Naming: [action]_[obj]_[subtype_obj]_[var1]_[var2]_..
 
 actions:
     crt - create;
@@ -27,6 +27,7 @@ subtypes:
 
 variations:
     possLin - linear Poisson problem with constant diffusion paramter;
+    sqreMemMid - square domain with single membrane in the middle (y=0.5);
 
 Parameters order:
 
@@ -53,7 +54,7 @@ def Pi(fun, V):
         
         return Pi_fun
 
-def crt_form_dirKacz_possLin(
+def crt_form_dirKacz_possLin_sqreMemMid(
     # 1. 
         mesh, mt, bcs,
     # 2. 

@@ -25,7 +25,7 @@ def main():
     f = Function(V); kpa = Function(V)
     f.interpolate(f_fun); kpa.interpolate(kpa_fun)
 
-    uh = crt_form_dirKacz_possLin(mesh, mt, bcs, kpa, f, verbalize=True)
+    uh = crt_form_dirKacz_possLin_sqreMemMid(mesh, mt, bcs, kpa, f, verbalize=True)
 
     plot_solution_flat(uh)
     plot_solution_warped(uh, factor=1.0)
