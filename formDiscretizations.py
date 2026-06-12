@@ -1,5 +1,5 @@
 from ufl import (
-    inner, grad, jump, avg, dx,
+    inner, grad, jump, avg, dx, dS,
     TestFunction, TrialFunction, Measure
 )
 
@@ -100,6 +100,6 @@ def lhs_sipgKacz_poss(
     L = inner(f, v) * dx
 
     if g is not None:
-        L -= form_sipgKacz_poss(g, v, dx, dS_int, dS_mem, h, n, kappa, sigma, T)
+        L -= form_sipgKacz_poss(g, v, dS_int, dS_mem, h, n, kappa, sigma, T)
 
     return L

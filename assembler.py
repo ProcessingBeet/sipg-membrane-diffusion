@@ -11,6 +11,7 @@ from ufl import (
 )
 
 from formDiscretizations import *
+from topology import bcs_msh_sqre
 
 ''' 
 Naming: [action]_[obj]_[subtype_obj]_[var]
@@ -33,13 +34,32 @@ Parameters order:
 
 '''
 
+def Pi(fun, V):
+        '''
+        Projection to V functionspace. 
+        Has to be local due to fenics functionspace identification.
+        -----------
+        fun - callable | Function(V') obj
+        
+        returns Function(V)
+        '''
+        Pi_fun = Function(V)
+        if callable(fun):
+            Pi_fun.interpolate(fun)
+        elif fun is None:
+            Pi_fun = None
+        else:
+            Pi_fun.interpolate(fun._cpp_object)
+        
+        return Pi_fun
+
 def crt_form_dirKacz_possLin(
     # 1. 
-        mesh, mt, bcs, 
+        mesh, mt, bcs,
     # 2. 
-        kappa, f, g = None, T = None, 
+        kpa, f, g = None, T = None, 
     # 3. 
-        sigma = 10.0, p = 1,
+        sgma = 10.0, p = 1,
     # 4.
         petsc_opt = {
             "ksp_type": "cg",
@@ -59,17 +79,24 @@ def crt_form_dirKacz_possLin(
     mesh - mesh
     mt - meshtags 2 for inner, not membrane 1, for membrane
     bcs - dirchlets boundary conditions
-    kappa - difussion parameter
+    kpa - difussion parameter
     f - flux function
     g - dirichlet boundary condition, None yields 0 dirichlet condition.
     T - transmission function
-    sigma - penalty parameter for inner facets (DG)
+    sgma - penalty parameter for inner facets (DG)
     petsc_opt - options for linear solver
     p - degree of polynomials in DG space
     verbalize - printing additional informations
 
     returns solution uh
+    -----------
+    TODOs:
+    1. Only squares are valid domains due to problem with boundary conditions and funtion space identification.
+    I would like to make modular code, so boundary is found by diffrent functions, but it would require giving here V
+    space as input, so its the same. Or leave searching boundary function here like it is now, but this is nontrivial 
+    problem, and I think it should be handled externally.
     """
+    # space handling
     V = functionspace(mesh, ("DG", p))
     fdim = mesh.topology.dim - 1
     dS = Measure("dS", domain=mesh, subdomain_data=mt)
@@ -78,9 +105,17 @@ def crt_form_dirKacz_possLin(
     n = FacetNormal(mesh)
     h = CellDiameter(mesh)
 
+    # bcs have to be here due to fenics functionspace identification 
+
+    #1.ToDo underneath
+    bcs = bcs_msh_sqre(V)
+
+    # function handling
+    Pi_kpa = Pi(kpa, V); Pi_f = Pi(f, V)
+        
     # form definition, search disctretizations.py for further definitions
-    a = form_sipgKacz_poss(u, v, dS(2), dS(1), h, n, kappa, sigma, T)
-    L = lhs_sipgKacz_poss(v, dS(2), dS(1), h, n, f, kappa, T, g, sigma)
+    a = form_sipgKacz_poss(u, v, dS(2), dS(1), h, n, Pi_kpa, sgma, T)
+    L = lhs_sipgKacz_poss(v, dS(2), dS(1), h, n, Pi_f, Pi_kpa, T, g, sgma)
 
     problem = LinearProblem(
         a, L, bcs=bcs,

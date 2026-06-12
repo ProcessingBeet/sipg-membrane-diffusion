@@ -11,7 +11,7 @@ def f_fun(x):
     values = 1 + x[0] - x[0]
     return values
 
-def kappa_fun(x):
+def kpa_fun(x):
     values = 1 + x[0] - x[0]
     return values    
 
@@ -22,10 +22,10 @@ def main():
     mt = tag_msh_sqre_mdle(mesh); bcs = bcs_msh_sqre(V)
 
     # functions
-    f = Function(V); kappa = Function(V)
-    f.interpolate(f_fun); kappa.interpolate(kappa_fun)
+    f = Function(V); kpa = Function(V)
+    f.interpolate(f_fun); kpa.interpolate(kpa_fun)
 
-    uh = crt_form_dirKacz_possLin(mesh, mt, bcs, kappa, f, verbalize=True)
+    uh = crt_form_dirKacz_possLin(mesh, mt, bcs, kpa, f, verbalize=True)
 
     plot_solution_flat(uh)
     plot_solution_warped(uh, factor=1.0)
