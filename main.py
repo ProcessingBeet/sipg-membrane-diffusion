@@ -27,8 +27,6 @@ def main():
 
     uh = crt_form_dirKacz_possLin(mesh, mt, bcs, kappa, f, verbalize=True)
 
-    print(f.x.array)
-
     plot_solution_flat(uh)
     plot_solution_warped(uh, factor=1.0)
 

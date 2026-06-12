@@ -25,7 +25,7 @@ subtypes:
     dirKacz - with general dirichlet boundary condition, Kaczalski membrane;
 
 variations:
-    possLin - Poisson problem with constant diffusion parametar;
+    possLin - linear Poisson problem with constant diffusion paramter;
 
 Parameters order:
 

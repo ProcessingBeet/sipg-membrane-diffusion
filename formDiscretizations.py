@@ -1,5 +1,5 @@
 from ufl import (
-    inner, grad, jump, avg, dx, dS, ds,
+    inner, grad, jump, avg, dx,
     TestFunction, TrialFunction, Measure
 )
 
