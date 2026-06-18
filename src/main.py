@@ -3,17 +3,17 @@ from dolfinx.fem import Function, functionspace
 from dolfinx.fem import Expression
 import numpy as np
 
-from assembler import * 
-from topology import *
-from visualization import *
+from src.assembler import * 
+from src.topology import *
+from src.visualization import *
 
 def f_fun(x):
     values = np.sin(3 * x[0]) * np.cos(5 * x[1]) * np.exp(-((x[0]-0.5)**2 + (x[1]-0.5)**2))
     return values
 
 def kpa_fun(x):
-    values = 0.1 + x[0] - x[0]
-    return values    
+    values = 0.1 + x[1]**2 + (x[0]-0.5)**2
+    return values * 0.1 
 
 def main():
     # topology, functionspace
@@ -25,13 +25,9 @@ def main():
     f = Function(V); kpa = Function(V)
     f.interpolate(f_fun); kpa.interpolate(kpa_fun)
 
-    uh = crt_form_dirKacz_possLin_sqreMemMid(mesh, mt, bcs, kpa, f, p=2, sgma=50.0)
+    uh = crt_form_dirKacz_possLin_sqreMemMid(mesh, mt, bcs, kpa, f, p=2, sgma=210.0)
 
     plt_fun_3d(uh, factor=1.0)
 
 if __name__ == "__main__":
-    import sys
-    sys.path.insert(0, "./tests")
-    sys.path.insert(0, ".")  # żeby assembler.py był widoczny
-    from test1 import test1
-    test1()
+    main()

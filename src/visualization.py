@@ -12,7 +12,7 @@ actions:
     plt - plot;
 objects:
     fun - function;
-    err - error, scalar;
+    sclr - scalar, usually error;
     fcts - facets;
 variation:
     3d - warped in 3d;
@@ -93,26 +93,47 @@ def plt_fun_diff(uh1, uh2=None, absl=False, title=None):
     else:
         p.show()
 
-def plt_err_log(hs, errors, title="Convergence", xlabel="h", ylabel="Error", tempo=None):
+def plt_sclr_log(param, res, title="Convergence", xlabel="h", ylabel="Error", tempo=None):
     """
-    Plots error in log-log.
+    Plots scalar in log-log, usually error.
 
     Parameters
     ----------
-    hs - array-like
+    param - array-like
         parameter
-    errors - array-like
-        error
+    res - array-like
+        result of tests, usually error.
     """
     plt.figure()
-    plt.loglog(hs, errors, marker='o')
+    plt.loglog(param, res)
     if tempo is not None:
-        plt.loglog(hs, (error[0]/hs[0]) * hs**(tempo), marker='o', c='r')
+        plt.loglog(param, (res[0]/param[0]) * param**(tempo), marker='o', c='r')
     plt.xlabel(xlabel)
     plt.ylabel(ylabel)
     plt.title(title)
     plt.grid(True, which="both", linestyle="--", linewidth=0.5)
     plt.show()
+
+def plt_sclr(param, res, title="Convergence", xlabel="h", ylabel="Error", tempo=None):
+    """
+    Plots scalar in log-log.
+
+    Parameters
+    ----------
+    param - array-like
+        parameter
+    res - array-like
+        error
+    """
+    plt.figure()
+    plt.plot(param, res)
+    if tempo is not None:
+        plt.plot(param, (error[0]/param[0]) * param**(tempo), marker='o', c='r')
+    plt.xlabel(xlabel)
+    plt.ylabel(ylabel)
+    plt.title(title)
+    plt.grid(True, which="both", linestyle="--", linewidth=0.5)
+    plt.show()    
 
 def plt_fcts_byTag(mesh, mt):
     '''

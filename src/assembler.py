@@ -10,8 +10,8 @@ from ufl import (
     inner, grad, avg, jump, dx, Measure, div
 )
 
-from formDiscretizations import *
-from topology import bcs_msh_sqre
+from src.formDiscretizations import *
+from src.topology import bcs_msh_sqre
 
 ''' 
 Naming: [action]_[obj]_[subtype_obj]_[var1]_[var2]_..

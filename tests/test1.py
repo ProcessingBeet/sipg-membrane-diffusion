@@ -3,9 +3,9 @@ from dolfinx.fem import Function, functionspace
 from dolfinx.fem import Expression
 import numpy as np
 
-from assembler import * 
-from topology import *
-from visualization import *
+from src.assembler import * 
+from src.topology import *
+from src.visualization import *
 
 def f_fun(x):
     values = np.sin(3 * x[0]) * np.cos(5 * x[1]) * np.exp(-((x[0]-0.5)**2 + (x[1]-0.5)**2))
