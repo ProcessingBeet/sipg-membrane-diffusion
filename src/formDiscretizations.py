@@ -68,7 +68,7 @@ def form_sipgKacz_poss(
         )
     else:
         # membrane with transmission – replace SIPG penalty by Kaczalski
-        a += 2 * avg(T) * inner(jump(u, n), jump(v, n)) * dS_mem
+        a += T('+') * inner(jump(u, n), jump(v, n)) * dS_mem
 
     return a
 

@@ -104,9 +104,9 @@ def test4(p, n_max, log_scle=False):
 
     for h_inv in h_invs:
         if h_inv % ratio == 0:
-            print(f"{h_inv/n_max*100}% done")
+            print(f"{h_inv/n_max*100:.1f}% done")
         elif log_scle:
-            print(f"{h_inv/n_max*100}% done")
+            print(f"{h_inv/n_max*100:.1f}% done")
 
         mesh, V, mt, f, kpa, T = set_domain_and_functions(h_inv, p)
 
@@ -129,6 +129,7 @@ def test4(p, n_max, log_scle=False):
 
         err_fun = Function(V); err_fun.x.array[:] = uh.x.array - Pi_u_ex.x.array
         lmaxerrs.append(norm_fun_Lmax(err_fun))
+        l2errs.append(norm_fun_L2(err_fun, mesh))
 
     return h_invs, l2errs, lmaxerrs, laerrs, uh, err_fun
 
@@ -138,5 +139,4 @@ if __name__ == "__main__":
     p = 1; n_max = 100
 
     h_invs, l2errs, lmaxerrs, laerrs, uh, err = test4(p, n_max, log_scle=True)
-    plt_sclr_log(h_invs, lmaxerrs)
-    plt_fun_3d(err)
+    plt_sclr_log(h_invs, l2errs)

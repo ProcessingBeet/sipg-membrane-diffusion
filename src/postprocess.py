@@ -1,5 +1,6 @@
 import numpy as np
-
+from ufl import SpatialCoordinate, Measure
+from dolfinx.fem import assemble_scalar, form
 
 ''' 
 For integrating with respect to diffrent norms, etc.
@@ -25,3 +26,8 @@ Parameters order:
 
 def norm_fun_Lmax(uh):
     return max(abs(uh.x.array))
+
+def norm_fun_L2(uh, mesh):
+    dx = Measure("dx", domain=mesh, metadata={"quadrature_degree": 6})
+    err2 = assemble_scalar(form((uh) ** 2 * dx))
+    return np.sqrt(err2)
