@@ -53,35 +53,31 @@ def test3(p, n_max, log_scle=False):
 
     for h_inv in h_invs:
         if h_inv % ratio == 0:
-            print(f"{h_inv/n_max*100}% done")
-        if log_scle:
-            print(f"{h_inv/n_max*100}% done")
+            print(f"{h_inv/n_max*100:.2f}% done")
+        elif log_scle:
+            print(f"{h_inv/n_max*100:.2f}% done")
 
         mesh, V, mt, f, kpa = set_domain_and_functions(h_inv, p)
 
         #interpolate to V
         Pi_u_ex = Pi(u_ex, V)
-    
 
         uh = crt_form_dirKacz_possLin_sqreMemMid(
         #1. domain
         mesh, mt, bcs=None, 
         #2. functions
-        kpa=kpa, f=f, g=Pi_u_ex, 
+        kpa=kpa, f=f, g=Pi_u_ex,
         #3. parameters
-        p=p, sgma=sgma, 
-        petsc_opt = {
-            "ksp_type": "cg",
-            "pc_type": "jacobi",
-            "ksp_rtol": 1e-8,
-        }
+        p=p, sgma=sgma
         )
         err_fun = Function(V); err_fun.x.array[:] = uh.x.array - Pi_u_ex.x.array
         lmaxerrs.append(norm_fun_Lmax(err_fun))
+        l2errs.append(norm_fun_L2(err_fun, mesh))
     return h_invs, l2errs, lmaxerrs, laerrs, uh
 
 if __name__ == "__main__":
-    p = 1; n_max = 20
-    h_invs, l2errs, lmaxerrs, laerrs, uh= test3(p, n_max, log_scle=False)
+    p = 1; n_max = 100
+    h_invs, l2errs, lmaxerrs, laerrs, uh= test3(p, n_max, log_scle=True)
     plt_sclr_log(h_invs, lmaxerrs)
-    
+    plt_sclr_log(h_invs, l2errs)
+    plt_fun_3d(uh)

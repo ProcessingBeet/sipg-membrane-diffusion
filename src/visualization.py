@@ -93,7 +93,7 @@ def plt_fun_diff(uh1, uh2=None, absl=False, title=None):
     else:
         p.show()
 
-def plt_sclr_log(param, res, title="Convergence", xlabel="h", ylabel="Error", tempo=None):
+def plt_sclr_log(param, res, title="Convergence", xlabel="h_inv", ylabel="Error", tempo=None):
     """
     Plots scalar in log-log, usually error.
 

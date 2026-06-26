@@ -10,62 +10,108 @@ from src.visualization import *
 from src.postprocess import *
 
 # ---------------------------------------------------------------------------
-# Funkcje testowe per-kompartment.
+# Nowe podejscie do funkcji testowych.
 # Omega_1 = gorna polowa (x[1] > 0.5), Omega_2 = dolna polowa (x[1] < 0.5).
-# u_2_star to przedluzenie u_2 na caly kwadrat przez odbicie wzgledem y=0.5,
-# tak by zagwarantowac ciaglosc strumienia normalnego na membranie Gamma.
+#
+# u(x,y) = (y - 0.5) * g(x) + h(x)
+#
+# gdzie g(x) jest WSPOLNE dla obu kompartmentow (a wiec u_y = g(x) jest
+# ciagle przez membrane Gamma: y=0.5), a h(x) ma rozne wartosci po obu
+# stronach (h_plus dla y>0.5, h_minus dla y<0.5) -> caly skok [[u]] na
+# membranie pochodzi wylacznie z h_plus - h_minus.
+#
+# Warunek Kedem-Katchalsky: kpa * u_y |_Gamma = T(x) * (u_plus - u_minus)
+# Skoro u_y = g(x) niezaleznie od strony (wspolne g), a kpa = 1 (patrz
+# kpa_fun), to z warunku KK:
+#
+#   T(x) = g(x) / (h_plus(x) - h_minus(x)) ... ale ze znakiem zgodnym
+#          z konwencja strumienia "do wewnatrz", tzn:
+#
+#   T(x) = -u_y / (h_plus(x) - h_minus(x)) = -g(x) / (h_plus(x) - h_minus(x))
+#
+# Wybrane funkcje:
+#   g(x)      = exp(x)
+#   h_plus(x) = sin(x)        (strona y > 0.5)
+#   h_minus(x)= cos(x) + 2    (strona y < 0.5)
+#
+# Sprawdzenie dodatniosci T na x w [0,1]:
+#   h_plus - h_minus = sin(x) - cos(x) - 2 in [-3, -1.698] < 0 zawsze,
+#   -g(x) = -exp(x) < 0 zawsze,
+#   => T(x) = (-exp(x)) / (sin(x)-cos(x)-2) > 0 na calym [0,1].
+# ---------------------------------------------------------------------------
+
+def g_np(x):
+    return np.exp(x[0])
+
+def g_ufl(x):
+    return ufl.exp(x[0])
+
+def h_plus_np(x):
+    return np.sin(x[0])
+
+def h_plus_ufl(x):
+    return ufl.sin(x[0])
+
+def h_minus_np(x):
+    return np.cos(x[0]) + 2
+
+def h_minus_ufl(x):
+    return ufl.cos(x[0]) + 2
+
+# ---------------------------------------------------------------------------
+# u_1 (y > 0.5), u_2 (y < 0.5) -- kawalkami, wspolne g, rozne h
 # ---------------------------------------------------------------------------
 
 def u_1(x):
-    return 2 + np.exp(x[0]) * np.sin(x[1] * np.pi) * np.cos(x[1] * np.pi)
+    return (x[1] - 0.5) * g_np(x) + h_plus_np(x)
 
 def u1_ufl(x):
-    return 2 + ufl.exp(x[0]) * ufl.sin(ufl.pi * x[1]) * ufl.cos(ufl.pi * x[1])
+    return (x[1] - 0.5) * g_ufl(x) + h_plus_ufl(x)
 
 def u_2(x):
-    return 2 + 0.5 * np.exp(x[0]) * np.cos(np.pi * (x[1] - 0.5))
+    return (x[1] - 0.5) * g_np(x) + h_minus_np(x)
 
 def u2_ufl(x):
-    return 2 + 0.5 * ufl.exp(x[0]) * ufl.cos(ufl.pi * (x[1] - 0.5))
-
-def u_2_star(x):
-    # odbicie x[1] -> 1 - x[1] w u_2, zlozone z u_1 + C (C=4)
-    return u_1(x) - u_2([x[0], 1 - x[1]]) + 4
-
-def u2_star_ufl(x):
-    return u1_ufl(x) - u2_ufl((x[0], 1 - x[1])) + 4
-
-def T_np(x):
-    return 2 * np.pi * np.exp(x[0]) / (4 - np.exp(x[0]))
-
-def T_ufl(x):
-    return 2 * ufl.pi * ufl.exp(x[0]) / (4 - ufl.exp(x[0]))
+    return (x[1] - 0.5) * g_ufl(x) + h_minus_ufl(x)
 
 def kpa_fun(x):
     values = 1 + x[0] - x[0]
     return values
 
 # ---------------------------------------------------------------------------
-# g: rozwiazanie dokladne sklejone kawalkami (do warunku Dirichleta i bledu)
+# g_sol: rozwiazanie dokladne sklejone kawalkami (do warunku Dirichleta i bledu)
+# uwaga: nazwa zmiennej "g" jest juz zajeta przez wspolny wspolczynnik liniowy
+# powyzej, wiec funkcja dokladnego rozwiazania nazywa sie u_ex jak w oryginale.
 # ---------------------------------------------------------------------------
 
 def u_ex(x):
-    return np.where(x[1] > 0.5, u_1(x), u_2_star(x))
+    return np.where(x[1] > 0.5, u_1(x), u_2(x))
 
 def u_ex_ufl(x):
-    return conditional(gt(x[1], 0.5), u1_ufl(x), u2_star_ufl(x))
+    return conditional(gt(x[1], 0.5), u1_ufl(x), u2_ufl(x))
 
 # ---------------------------------------------------------------------------
 # f: RHS sklejone kawalkami, liczone automatycznie przez UFL (div(kpa*grad(u)))
-# osobno na kazdym kawalku, zeby uniknac roznicowania przez 'conditional'
-# w punkcie nieciaglosci (na Gamma to nie ma znaczenia, bo to miara zero,
-# ale unikamy w ten sposob ew. problemow z roznicowaniem warunku gt()).
+# osobno na kazdym kawalku, tak jak w oryginale.
 # ---------------------------------------------------------------------------
 
 def f_ufl_pieces(x, kpa_expr):
     f1_ufl = -div(kpa_expr * grad(u1_ufl(x)))
-    f2_ufl = -div(kpa_expr * grad(u2_star_ufl(x)))
+    f2_ufl = -div(kpa_expr * grad(u2_ufl(x)))
     return conditional(gt(x[1], 0.5), f1_ufl, f2_ufl)
+
+# ---------------------------------------------------------------------------
+# T: wspolczynnik membranowy Kedem-Katchalsky, wyliczony z warunku
+#    kpa * u_y |_Gamma = T(x) * (u_plus - u_minus)  =>  T = -g(x)/(h_plus-h_minus)
+# Niezalezne od y (bo liczone tylko na Gamma, gdzie x[1]=0.5 z definicji),
+# ale piszemy je jako funkcje x[0] zwektoryzowane tak jak T_np w oryginale.
+# ---------------------------------------------------------------------------
+
+def T_np(x):
+    return -g_np(x) / (h_plus_np(x) - h_minus_np(x))
+
+def T_ufl(x):
+    return -g_ufl(x) / (h_plus_ufl(x) - h_minus_ufl(x))
 
 
 def set_domain_and_functions(h_inv, p):
@@ -121,8 +167,9 @@ def test4(p, n_max, log_scle=False):
             # 3. parameters
             p=p, sgma=sgma,
             petsc_opt={
-                "ksp_type": "cg",
-                "pc_type": "jacobi",
+                "ksp_type": "gmres",
+                "pc_type": "hypre",
+                "pc_hypre_type": "boomeramg",
                 "ksp_rtol": 1e-8,
             }
         )
@@ -140,3 +187,4 @@ if __name__ == "__main__":
 
     h_invs, l2errs, lmaxerrs, laerrs, uh, err = test4(p, n_max, log_scle=True)
     plt_sclr_log(h_invs, l2errs)
+    plt_fun_3d(err)

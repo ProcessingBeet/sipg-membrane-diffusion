@@ -106,6 +106,7 @@ def crt_form_dirKacz_possLin_sqreMemMid(
     I would like to make modular code, so boundary is found by diffrent functions, but it would require giving here V
     space as input, so its the same. Or leave searching boundary function here like it is now, but this is nontrivial 
     problem, and I think it should be handled externally.
+    ad. 1. maybe I should enforce boundary conditions weakly by Nitsche'
     """
     # space handling
     V = functionspace(mesh, ("DG", p))
