@@ -175,8 +175,9 @@ def test4(p, n_max, log_scle=False):
         )
 
         err_fun = Function(V); err_fun.x.array[:] = uh.x.array - Pi_u_ex.x.array
+        dx_far, _ = trim_meas_mt(mesh, mt, 1)
         lmaxerrs.append(norm_fun_Lmax(err_fun))
-        l2errs.append(norm_fun_L2(err_fun, mesh))
+        l2errs.append(norm_fun_L2(err_fun, mesh, dx=dx_far))
 
     return h_invs, l2errs, lmaxerrs, laerrs, uh, err_fun
 

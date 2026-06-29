@@ -76,7 +76,7 @@ def test3(p, n_max, log_scle=False):
     return h_invs, l2errs, lmaxerrs, laerrs, uh
 
 if __name__ == "__main__":
-    p = 1; n_max = 100
+    p = 1; n_max = 10
     h_invs, l2errs, lmaxerrs, laerrs, uh= test3(p, n_max, log_scle=True)
     plt_sclr_log(h_invs, lmaxerrs)
     plt_sclr_log(h_invs, l2errs)

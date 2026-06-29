@@ -104,16 +104,16 @@ def test4(p, n_max, log_scle=False):
     if log_scle:
         ln_n_max = int(np.floor(np.log(n_max)))
         h_invs = np.unique(
-            np.floor(np.exp(np.arange(0, ln_n_max + 1))).astype(int)
+            np.floor(np.exp(np.arange(0, ln_n_max + 1))).astype(int) + 2
         )
     else:
-        h_invs = np.arange(2, n_max).astype(int)
+        h_invs = np.arange(4, n_max).astype(int)
 
     for h_inv in h_invs:
         if h_inv % ratio == 0:
-            print(f"{h_inv/n_max*100:.1f}% done")
+            print(f"{(h_inv/n_max)**2*100:.1f}% done")
         elif log_scle:
-            print(f"{h_inv/n_max*100:.1f}% done")
+            print(f"{(h_inv/n_max)**2*100:.1f}% done")
 
         mesh, V, mt, f, kpa, T = set_domain_and_functions(h_inv, p)
 
@@ -133,17 +133,17 @@ def test4(p, n_max, log_scle=False):
                 "ksp_rtol": 1e-8,
             }
         )
-
         err_fun = Function(V); err_fun.x.array[:] = uh.x.array - Pi_u_ex.x.array
+        dx_far, _ = trim_meas_mt(mesh, mt, 1)
         lmaxerrs.append(norm_fun_Lmax(err_fun))
-        l2errs.append(norm_fun_L2(err_fun, mesh))
+        l2errs.append(norm_fun_L2(err_fun, mesh, dx=dx_far))
 
     return h_invs, l2errs, lmaxerrs, laerrs, uh, err_fun
 
 
 
 if __name__ == "__main__":
-    p = 2; n_max = 600
+    p = 1; n_max = 200
 
     h_invs, l2errs, lmaxerrs, laerrs, uh, err = test4(p, n_max, log_scle=True)
-    plt_sclr_log(h_invs, l2errs)
+    plt_sclr_log(h_invs, l2errs); plt_fun_3d(err)
