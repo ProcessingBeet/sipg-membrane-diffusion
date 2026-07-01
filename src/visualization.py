@@ -151,7 +151,7 @@ def plt_fcts_byTag(mesh, mt):
     grid = pv.UnstructuredGrid(topology, cell_types, geometry)
 
     # init all facets as -1
-    tags = -np.ones(grid.n_cells, dtype=np.int32)
+    tags = np.zeros(grid.n_cells, dtype=np.int32)
 
     # mt.indices = facet indices
     tags[mt.indices] = mt.values

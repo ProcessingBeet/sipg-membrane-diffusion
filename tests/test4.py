@@ -102,16 +102,16 @@ def f_ufl_pieces(x, kpa_expr):
 
 # ---------------------------------------------------------------------------
 # T: wspolczynnik membranowy Kedem-Katchalsky, wyliczony z warunku
-#    kpa * u_y |_Gamma = T(x) * (u_plus - u_minus)  =>  T = -g(x)/(h_plus-h_minus)
+#    kpa * u_y |_Gamma = T(x) * (u_plus - u_minus)  =>  T = g(x)/(h_plus-h_minus)
 # Niezalezne od y (bo liczone tylko na Gamma, gdzie x[1]=0.5 z definicji),
 # ale piszemy je jako funkcje x[0] zwektoryzowane tak jak T_np w oryginale.
 # ---------------------------------------------------------------------------
 
 def T_np(x):
-    return -g_np(x) / (h_plus_np(x) - h_minus_np(x))
+    return g_np(x)/(h_plus_np(x) - h_minus_np(x))
 
-def T_ufl(x):
-    return -g_ufl(x) / (h_plus_ufl(x) - h_minus_ufl(x))
+def T_ufl(x): 
+    return g_ufl(x)/(h_plus_ufl(x) - h_minus_ufl(x))
 
 
 def set_domain_and_functions(h_inv, p):
@@ -153,6 +153,10 @@ def test4(p, n_max, log_scle=False):
             print(f"{h_inv/n_max*100:.1f}% done")
         elif log_scle:
             print(f"{h_inv/n_max*100:.1f}% done")
+        
+        #parity test
+        if h_inv % 2 != 0:
+            h_inv = h_inv + 1
 
         mesh, V, mt, f, kpa, T = set_domain_and_functions(h_inv, p)
 
@@ -184,7 +188,7 @@ def test4(p, n_max, log_scle=False):
 
 
 if __name__ == "__main__":
-    p = 1; n_max = 100
+    p = 1; n_max = 200
 
     h_invs, l2errs, lmaxerrs, laerrs, uh, err = test4(p, n_max, log_scle=True)
     plt_sclr_log(h_invs, l2errs)

@@ -23,7 +23,6 @@ def set_domain_and_functions(h_inv, p):
     mesh = crt_msh_sqre(h_inv, h_inv)
     V = functionspace(mesh, ("DG", p))
     mt = tag_msh_sqre_mdle(mesh)
-    bcs = bcs_msh_sqre(V)
     x = SpatialCoordinate(mesh)
 
     f = Function(V)
@@ -47,7 +46,7 @@ def test3(p, n_max, log_scle=False):
         ln_n_max = int(np.floor(np.log(n_max)))
         h_invs = np.unique(
             np.floor(np.exp(np.arange(0, ln_n_max + 1))).astype(int)
-        )
+        ) + 2
     else:
         h_invs = np.arange(2, n_max).astype(int)
 
@@ -76,8 +75,7 @@ def test3(p, n_max, log_scle=False):
     return h_invs, l2errs, lmaxerrs, laerrs, uh
 
 if __name__ == "__main__":
-    p = 1; n_max = 10
+    p = 1; n_max = 100
     h_invs, l2errs, lmaxerrs, laerrs, uh= test3(p, n_max, log_scle=True)
     plt_sclr_log(h_invs, lmaxerrs)
     plt_sclr_log(h_invs, l2errs)
-    plt_fun_3d(uh)

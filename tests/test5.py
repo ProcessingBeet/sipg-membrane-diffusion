@@ -100,7 +100,7 @@ def test4(p, n_max, log_scle=False):
     lmaxerrs = []; h_invs = []; l2errs = []; laerrs = []
     ratio = n_max // 10; sgma = 20 * p**2
 
-    # make logarythmic map
+    # make logarythmic map, or arange linear
     if log_scle:
         ln_n_max = int(np.floor(np.log(n_max)))
         h_invs = np.unique(
@@ -110,11 +110,14 @@ def test4(p, n_max, log_scle=False):
         h_invs = np.arange(4, n_max).astype(int)
 
     for h_inv in h_invs:
+
+        # counter
         if h_inv % ratio == 0:
             print(f"{(h_inv/n_max)**2*100:.1f}% done")
         elif log_scle:
             print(f"{(h_inv/n_max)**2*100:.1f}% done")
 
+        # prepare domain
         mesh, V, mt, f, kpa, T = set_domain_and_functions(h_inv, p)
 
         # interpolate to V
@@ -133,6 +136,7 @@ def test4(p, n_max, log_scle=False):
                 "ksp_rtol": 1e-8,
             }
         )
+        # error norms
         err_fun = Function(V); err_fun.x.array[:] = uh.x.array - Pi_u_ex.x.array
         dx_far, _ = trim_meas_mt(mesh, mt, 1)
         lmaxerrs.append(norm_fun_Lmax(err_fun))

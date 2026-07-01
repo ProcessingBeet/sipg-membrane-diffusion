@@ -132,7 +132,7 @@ def crt_form_dirKacz_possLin_sqreMemMid(
     problem = LinearProblem(
         a, L, bcs=bcs,
         petsc_options=petsc_opt,
-        petsc_options_prefix="sub",
+        petsc_options_prefix="form_dirKacz_sipg",
     )
 
     uh = problem.solve()
