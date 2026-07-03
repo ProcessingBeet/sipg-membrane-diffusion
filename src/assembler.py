@@ -14,7 +14,7 @@ from src.formDiscretizations import *
 from src.topology import bcs_msh_sqre
 
 ''' 
-Naming: [action]_[obj]_[subtype_obj]_[var1]_[var2]_..
+Naming: [action]_[obj]_[subtype_obj]_[var1]_[var2]_.._[ver]
 
 actions:
     crt - create;
@@ -28,6 +28,7 @@ subtypes:
 variations:
     possLin - linear Poisson problem with constant diffusion paramter;
     sqreMemMid - square domain with single membrane in the middle (y=0.5);
+
 
 Parameters order:
 
@@ -140,6 +141,81 @@ def crt_form_dirKacz_possLin_sqreMemMid(
     # add lifting of g to zero solution
     if g is not None:
         uh.x.array[:] += g.x.array
+
+    if verbalize:
+        print(f"max u : {uh.x.array.max():.6f}")
+        print(f"NaN?  : {np.any(np.isnan(uh.x.array))}")
+
+    return uh
+
+
+def crt_form_dirKacz_possLin_sqreMemMid_v2(
+    # 1.
+    mesh, mt,
+    # 2.
+    kpa, f, g = None, T = None,
+    # 3.
+    sgma = 100.0, gma = 500.0, p = 1,
+    # 4.
+    petsc_opt = {
+        "ksp_type": "cg",
+        "pc_type": "jacobi",
+        "ksp_rtol": 1e-8,
+        },
+    # 5.
+    verbalize = False
+    ):
+    """
+    Builds and solves DG for:
+        -∇·(kappa ∇u) = f  na Ω
+        u = g               na ∂Ω    (narzucone słabo, metoda Nitschego)
+    ----------
+    mesh - mesh
+    mt - meshtags
+        1 for the membrane, 2 for interior facets, 3 for the exterior boundary
+    kpa - callable | Function(V*)
+        diffusion parameter
+    f - callable | Function(V*)
+        source term
+    g - callable | Function(V*) | None
+        Dirichlet boundary data; None yields homogeneous condition
+    T - callable | Function(V*) | float
+        transmission coefficient
+    sgma - float
+        SIPG penalty parameter for interior facets
+    gma - float
+        Nitsche penalty parameter for exterior boundary
+    petsc_opt - dict
+        options for linear solver
+    p - int
+        degree of polynomials in DG space
+    verbalize - bool
+        printing additional informations
+    returns solution uh
+    -----------
+    """
+    # space handling
+    V = functionspace(mesh, ("DG", p))
+    dS = Measure("dS", domain=mesh, subdomain_data=mt)
+    ds = Measure("ds", domain=mesh)
+    u, v = TrialFunction(V), TestFunction(V)
+    n = FacetNormal(mesh)
+    h = CellDiameter(mesh)
+
+    # function handling
+    Pi_kpa = Pi(kpa, V); Pi_f = Pi(f, V)
+    Pi_g = Pi(g, V) if g is not None else None
+
+    # form definition, search disctretizations.py for further definitions
+    a = form_sipgKacz_poss_Nitche(u, v, dS(2), dS(1), ds, h, n, Pi_kpa, sgma, gma, T)
+    L = lhs_sipgKacz_poss_Nitche(v, ds, h, n, Pi_f, Pi_kpa, Pi_g, gma)
+
+    problem = LinearProblem(
+        a, L,
+        petsc_options=petsc_opt,
+        petsc_options_prefix="form_dirKacz_nitsche",
+    )
+    uh = problem.solve()
 
     if verbalize:
         print(f"max u : {uh.x.array.max():.6f}")

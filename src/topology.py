@@ -29,6 +29,7 @@ subtypes:
 
 variations:
     mdle - make tag in the middle of square,
+    incl - include smaller square inside bigger one [0,1]x[0,1]
 '''
 
 def crt_msh_sqre(nx = 8, ny = 8):
@@ -92,6 +93,48 @@ def tag_msh_sqre_mdle(mesh):
     interior_indices = np.where(tags_array > 0)[0].astype(np.int32)
     mt = meshtags(mesh, fdim, interior_indices, tags_array[interior_indices])
 
+    return mt
+
+def tag_msh_sqre_incl(mesh, a=0.25, b=0.75):
+    """
+    Tags facets of mesh:
+      0 - exterior (∂Ω)
+      1 - inner interface (boundary of inner square [a,b]^2), interior
+      2 - other
+    Requires a, b to fall exactly on mesh gridlines (e.g. h_inv % 4 == 0
+    for a=0.25, b=0.75) or facets on the interface will be missed.
+    """
+    fdim = mesh.topology.dim - 1
+    edge_to_vertex = mesh.topology.connectivity(fdim, 0)
+    coords = mesh.geometry.x
+    nmbr_facets = mesh.topology.index_map(fdim).size_local
+    tags_array = np.zeros(nmbr_facets, dtype=np.int32)
+
+    tol = 1e-10
+    for i in range(nmbr_facets):
+        verts = edge_to_vertex.links(i)
+        xs = coords[verts, 0]; ys = coords[verts, 1]
+        x_mid = 0.5 * (xs[0] + xs[1]); y_mid = 0.5 * (ys[0] + ys[1])
+
+        on_ext = (
+            np.isclose(x_mid, 0) or np.isclose(x_mid, 1)
+            or np.isclose(y_mid, 0) or np.isclose(y_mid, 1)
+        )
+
+        # facet lies on one of the 4 edges of the inner square [a,b]^2
+        on_vert_edge = (np.isclose(x_mid, a) or np.isclose(x_mid, b)) and (a - tol <= y_mid <= b + tol)
+        on_horz_edge = (np.isclose(y_mid, a) or np.isclose(y_mid, b)) and (a - tol <= x_mid <= b + tol)
+        on_incl = (on_vert_edge or on_horz_edge) and not on_ext
+
+        if on_ext:
+            tags_array[i] = 0
+        elif on_incl:
+            tags_array[i] = 1
+        else:
+            tags_array[i] = 2
+
+    interior_indices = np.where(tags_array > 0)[0].astype(np.int32)
+    mt = meshtags(mesh, fdim, interior_indices, tags_array[interior_indices])
     return mt
 
 def bcs_msh_sqre(V):

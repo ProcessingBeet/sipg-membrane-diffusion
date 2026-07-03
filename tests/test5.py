@@ -123,9 +123,9 @@ def test4(p, n_max, log_scle=False):
         # interpolate to V
         Pi_u_ex = Pi(u_ex, V)
 
-        uh = crt_form_dirKacz_possLin_sqreMemMid(
+        uh = crt_form_dirKacz_possLin_sqreMemMid_v2(
             # 1. domain
-            mesh, mt, bcs=None,
+            mesh, mt,
             # 2. functions
             kpa=kpa, f=f, g=Pi_u_ex, T=T,
             # 3. parameters

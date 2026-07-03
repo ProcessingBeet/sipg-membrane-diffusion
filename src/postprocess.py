@@ -1,4 +1,5 @@
 import numpy as np
+from collections import deque
 from ufl import SpatialCoordinate, Measure
 from dolfinx.fem import assemble_scalar, form
 from dolfinx.mesh import meshtags
@@ -21,6 +22,7 @@ subtypes:
 
 variations:
     mt - by meshtagged facets
+    lay - how many layers should be removed
 
 Parameters order:
 
@@ -97,4 +99,83 @@ def trim_meas_mt(mesh, facet_tags, tag, marker=1):
     )
     dx_far = Measure("dx", domain=mesh, subdomain_data=far_cell_tags)(marker)
  
+    return dx_far, far_cell_tags
+
+
+def trim_meas_mt_lay(mesh, facet_tags, tag, layers=1, marker=1):
+    """
+    Return a dx measure over cells at least `layers` cell-layers away
+    from facets with the given tag.
+
+    Parameters
+    ----------
+    mesh : dolfinx.mesh.Mesh
+    facet_tags : dolfinx.mesh.MeshTags
+        Facet tags (dim = tdim - 1).
+    tag : int
+        Facet tag identifying the interface.
+    layers : int, optional
+        Number of adjacent cell layers to exclude (default: 1).
+    marker : int, optional
+        Marker used internally for the returned measure.
+
+    Returns
+    -------
+    dx_far : ufl.Measure
+        Measure over the remaining ("far") cells.
+    far_cell_tags : dolfinx.mesh.MeshTags
+        Cell tags backing dx_far.
+    """
+    tdim = mesh.topology.dim
+    fdim = tdim - 1
+
+    interface_facets = facet_tags.find(tag)
+
+    mesh.topology.create_connectivity(fdim, tdim)
+    mesh.topology.create_connectivity(tdim, fdim)
+
+    facet_to_cell = mesh.topology.connectivity(fdim, tdim)
+    cell_to_facet = mesh.topology.connectivity(tdim, fdim)
+
+    # Initial layer: cells touching tagged facets
+    excluded = set()
+    frontier = deque()
+
+    for facet in interface_facets:
+        for cell in facet_to_cell.links(facet):
+            if cell not in excluded:
+                excluded.add(cell)
+                frontier.append((cell, 1))
+
+    # Expand through neighbouring cells
+    while frontier:
+        cell, depth = frontier.popleft()
+
+        if depth >= layers:
+            continue
+
+        for facet in cell_to_facet.links(cell):
+            for neigh in facet_to_cell.links(facet):
+                if neigh not in excluded:
+                    excluded.add(neigh)
+                    frontier.append((neigh, depth + 1))
+
+    excluded = np.array(sorted(excluded), dtype=np.int32)
+
+    n_cells = mesh.topology.index_map(tdim).size_local
+    far_cells = np.setdiff1d(np.arange(n_cells, dtype=np.int32), excluded)
+
+    far_cell_tags = meshtags(
+        mesh,
+        tdim,
+        far_cells,
+        np.full(len(far_cells), marker, dtype=np.int32),
+    )
+
+    dx_far = Measure(
+        "dx",
+        domain=mesh,
+        subdomain_data=far_cell_tags,
+    )(marker)
+
     return dx_far, far_cell_tags
