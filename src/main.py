@@ -25,7 +25,7 @@ def main():
     f = Function(V); kpa = Function(V)
     f.interpolate(f_fun); kpa.interpolate(kpa_fun)
 
-    uh = crt_form_dirKacz_possLin_sqreMemMid(mesh, mt, bcs, kpa, f, p=2, sgma=210.0)
+    uh = crt_form_dirKacz_possLin_sqreMemMid(mesh, mt, bcs, kpa, f, p=2, sgma=80.0)
 
     plt_fun_3d(uh, factor=1.0)
 

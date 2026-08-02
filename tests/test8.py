@@ -10,11 +10,21 @@ from src.visualization import *
 from src.postprocess import *
 from ufl import And, ge, le
 
+
 def u_1(x):
-    return (x[0]-0.5)**2 + (x[1]-0.5)**2 
+    r2 = (x[0]-0.5)**2 + (x[1]-0.5)**2
+    mask = r2 < 0.2**2
+    r2[mask] += np.exp(-1.0 / (1.0 - r2[mask] / 0.2**2))
+    
+    return r2
 
 def u1_ufl(x):
-    return (x[0]-0.5)**2 + (x[1]-0.5)**2 
+    r2 = (x[0]-0.5)**2 + (x[1]-0.5)**2
+    return r2 + ufl.conditional(
+        ufl.lt(r2, 0.2**2),
+        ufl.exp(-1.0 / (1.0 - r2 / 0.2**2)),
+        0.0,
+    )
 
 def u_2(x):
     return (x[0]-0.5)**2 + (x[1]-0.5)**2 + 1
@@ -106,14 +116,14 @@ def test5(p, n_max, log_scle=False):
             }
         )
         err_fun = Function(V); err_fun.x.array[:] = uh.x.array - Pi_u_ex.x.array
-        dx_far, _ = trim_meas_mt_lay(mesh, mt, 1, 3)
-        lmaxerrs.append(norm_fun_Lmax(err_fun))
+        dx_far, _ = trim_meas_mt_lay(mesh, mt, 1, 2)
+        lmaxerrs.append(norm_fun_Lp(err_fun, mesh, 100, dx=dx_far))
         l2errs.append(norm_fun_L2(err_fun, mesh, dx=dx_far))
 
     return h_invs, l2errs, lmaxerrs, laerrs, uh, err_fun
 
 
 if __name__ == "__main__":
-    p = 2; n_max = 200
+    p = 1; n_max = 300
     h_invs, l2errs, lmaxerrs, laerrs, uh, err = test5(p, n_max, log_scle=True)
-    plt_sclr_log(h_invs, l2errs); plt_fun_3d(err)
+    plt_sclr_log(h_invs[1:], l2errs[1:]); plt_sclr_log(h_invs[1:], lmaxerrs[1:])

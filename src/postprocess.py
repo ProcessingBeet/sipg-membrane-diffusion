@@ -18,6 +18,7 @@ obj:
 
 subtypes:
     L2 - L2 norm,
+    Lp - Lp norm,
     Lmax - Lmax norm
 
 variations:
@@ -48,6 +49,23 @@ def norm_fun_L2(uh, mesh, dx=None):
         dx = Measure("dx", domain=mesh, metadata={"quadrature_degree": 6})
     err2 = assemble_scalar(form((uh) ** 2 * dx))
     return np.sqrt(err2)
+
+def norm_fun_Lp(uh, mesh, p=2, dx=None):
+    """
+    Calculates Lp norm of a function
+
+    ----------
+    uh - function on mesh
+    mesh - mesh on which you calculate norm
+    p - type of norm
+    dx - measure with respect to which you want to calculate stuff, if None standard volume measure is taken (optional)
+
+    returns float
+    """
+    if dx is None:
+        dx = Measure("dx", domain=mesh, metadata={"quadrature_degree": 6})
+    errp = assemble_scalar(form((uh) ** p * dx))
+    return np.power(errp, 1 / p)
 
 
 def trim_meas_mt(mesh, facet_tags, tag, marker=1):
