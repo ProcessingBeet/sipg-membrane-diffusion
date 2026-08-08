@@ -1,44 +1,40 @@
-# Metody DG dla równań dyfuzji z membranami Kedema–Kaczalskiego
+# DG Methods for Diffusion Problems with Kedem–Katchalsky Membrane Conditions
 
-Praca magisterska poświęcona analizie i implementacji metody Galerkina z nieciągłymi
-elementami skończonymi (SIPG) dla zagadnień dyfuzji na obszarach podzielonych na
-kompartymenty, sprzężonych przepuszczalnymi membranami (warunek transmisyjny
-Kedema–Kaczalskiego).
+Master's thesis on the analysis and implementation of a discontinuous Galerkin
+method (SIPG) for diffusion problems on domains split into compartments coupled
+through permeable membranes, modeled by Kedem–Katchalsky transmission conditions.
 
-## Zawartość pracy
+## Contents
 
-- **Sformułowanie ciągłe** — dowód istnienia i jednoznaczności rozwiązania problemu
-  dyfuzji z membranami (twierdzenie Laxa–Milgrama, naturalna norma energetyczna).
-- **Sformułowanie strumieniowe i pierwotne DG** — wyprowadzenie metody SIPG poprzez
-  lokalne sformułowanie strumieniowe, operatory liftingu, analizę błędu zgodności.
-- **Analiza błędu** — dowód koercytywności formy dwuliniowej (z jawną stałą,
-  niezależną od $h$) oraz lemat Céa udowodniony bezpośrednio dla nieciągłej formy
-  $B_{sipg}$, prowadzący do oszacowania rzędu zbieżności $O(h^p)$.
-- **Eksperymenty numeryczne** — weryfikacja tempa zbieżności w zależności od $h$
-  i przepuszczalności membrany $\varepsilon$, analiza uwarunkowania macierzy układu.
+- **Continuous formulation** — existence and uniqueness of the diffusion-with-membranes
+  problem (Lax–Milgram theorem, natural energy norm).
+- **Flux and primal DG formulation** — derivation of the SIPG method via a local
+  flux formulation, lifting operators, and consistency error analysis.
+- **Error analysis** — proof of coercivity of the bilinear form (with an explicit,
+  $h$-independent constant) and a Céa lemma proved directly for the discontinuous
+  form $B_{sipg}$, yielding an $O(h^p)$ convergence rate.
+- **Numerical experiments** — convergence rate verification with respect to $h$
+  and membrane permeability $\varepsilon$, and conditioning analysis of the
+  discretized system matrix.
 
-## Implementacja
+## Implementation
 
-- [`FEniCSx`](https://fenicsproject.org/) 0.10.0.post2 (`dolfinx`) z backendem
-  `PETSc` 3.19.6.
-- Sztucznie skonstruowane rozwiązanie testowe (metoda rozwiązań produkowanych)
-  z kontrolowanym skokiem na interfejsie membranowym.
-- Skrypty do pomiaru błędu w normach $L^2$, $L^\infty$ oraz $\|\cdot\|_{sipg}$.
+- [`FEniCSx`](https://fenicsproject.org/) 0.10.0.post2 (`dolfinx`) with a
+  `PETSc` 3.19.6 backend.
+- Manufactured test solution with a controlled jump across the membrane interface.
+- Scripts for measuring error in the $L^2$, $L^\infty$, and $\|\cdot\|_{sipg}$ norms.
 
 ## Status
 
-Praca w toku — rozdział eksperymentalny uzupełniany o dalsze testy zbieżności
-w normie $\|\cdot\|_{sipg}$ oraz analizę lokalizacji błędu przy nieciągłości.
+Work in progress — the experimental chapter is being extended with further
+convergence tests in the $\|\cdot\|_{sipg}$ norm and an analysis of error
+localization near the discontinuity.
 
-## Struktura repozytorium
+## Repository structure
 
 ```
 .
-├── thesis/       # źródła LaTeX pracy
-├── src/          # implementacja metody w FEniCSx
-└── experiments/  # skrypty i wyniki eksperymentów numerycznych
+├── thesis/       # LaTeX sources (to be added, I still have to finish it)
+├── src/          # FEniCSx implementation
+└── experiments/  # scripts and numerical results
 ```
-
-## Autor
-
-Kuba — student matematyki, praca magisterska.
