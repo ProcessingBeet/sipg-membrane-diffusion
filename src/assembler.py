@@ -28,6 +28,7 @@ subtypes:
 variations:
     possLin - linear Poisson problem with constant diffusion paramter;
     sqreMemMid - square domain with single membrane in the middle (y=0.5);
+    sqreMemSqre - square domain with square membrane on 
 
 
 Parameters order:
@@ -55,21 +56,22 @@ def Pi(fun, V):
         
         return Pi_fun
 
-def crt_form_dirKacz_possLin_sqreMemMid(
+def crt_form_dirKacz_possLin_sqreMemSqre(
     # 1. 
-        mesh, mt, bcs,
+        mesh, mt,
     # 2. 
         kpa, f, g = None, T = None, 
     # 3. 
         sgma = 10.0, p = 1,
     # 4.
-        petsc_opt = {
-            "ksp_type": "cg",
-            "pc_type": "jacobi",
-            "ksp_rtol": 1e-8,
+        petsc_opt={
+                "ksp_type": "preonly",
+                "pc_type": "lu",
+                "pc_factor_mat_solver_type": "mumps",
         },
     # 5.
-        verbalize = False
+        verbalize = False,
+        condInfo=False
     ):
     """
     Builds and solves DG for:
@@ -107,7 +109,6 @@ def crt_form_dirKacz_possLin_sqreMemMid(
     I would like to make modular code, so boundary is found by diffrent functions, but it would require giving here V
     space as input, so its the same. Or leave searching boundary function here like it is now, but this is nontrivial 
     problem, and I think it should be handled externally.
-    ad. 1. maybe I should enforce boundary conditions weakly by Nitsche'
     """
     # space handling
     V = functionspace(mesh, ("DG", p))
@@ -137,6 +138,22 @@ def crt_form_dirKacz_possLin_sqreMemMid(
     )
 
     uh = problem.solve()
+    
+    # getting condition number approx
+    cond = None 
+    if condInfo:
+        A = problem.A
+        A.assemble()
+
+        from scipy.sparse import csr_matrix
+        from scipy.sparse.linalg import eigsh
+
+        Asp = csr_matrix(A.getValuesCSR()[::-1], shape=A.size)
+
+        lmax = eigsh(Asp, k=1, which="LA", return_eigenvectors=False)[0]
+        lmin = eigsh(Asp, k=1, sigma=0, which="LM", return_eigenvectors=False)[0]
+
+        cond = lmax / lmin
 
     # add lifting of g to zero solution
     if g is not None:
@@ -146,10 +163,10 @@ def crt_form_dirKacz_possLin_sqreMemMid(
         print(f"max u : {uh.x.array.max():.6f}")
         print(f"NaN?  : {np.any(np.isnan(uh.x.array))}")
 
-    return uh
+    return uh, cond
 
 
-def crt_form_dirKacz_possLin_sqreMemMid_v2(
+def crt_form_dirKacz_possLin_sqreMemSqre_v2(
     # 1.
     mesh, mt,
     # 2.

@@ -82,8 +82,8 @@ def set_domain_and_functions_incl(h_inv, p):
     return mesh, V, mt, f, kpa, T
 
 
-def test5(p, n_max, log_scle=False):
-    lmaxerrs = []; h_invs = []; l2errs = []; laerrs = []
+def test8(p, n_max, log_scle=False):
+    lmaxerrs = []; h_invs = []; l2errs = []; laerrs = []; conds = []
 
     # WAŻNE: h_inv musi być podzielne przez 4, żeby siatka miała
     # wierzchołki dokładnie na x,y = 0.25 i 0.75 (inaczej tagowanie
@@ -105,25 +105,23 @@ def test5(p, n_max, log_scle=False):
         mesh, V, mt, f, kpa, T = set_domain_and_functions_incl(h_inv, p)
         Pi_u_ex = Pi(u_ex_incl, V)
 
-        uh = crt_form_dirKacz_possLin_sqreMemMid_v2(
+        uh, cond = crt_form_dirKacz_possLin_sqreMemSqre(
             mesh, mt,
             kpa=kpa, f=f, g=Pi_u_ex, T=T,
             p=p, sgma=sgma,
-            petsc_opt={
-                "ksp_type": "preonly",
-                "pc_type": "lu",
-                "pc_factor_mat_solver_type": "mumps",
-            }
+            condInfo = True
         )
+        conds.append(cond)
         err_fun = Function(V); err_fun.x.array[:] = uh.x.array - Pi_u_ex.x.array
         dx_far, _ = trim_meas_mt_lay(mesh, mt, 1, 2)
         lmaxerrs.append(norm_fun_Lp(err_fun, mesh, 100, dx=dx_far))
         l2errs.append(norm_fun_L2(err_fun, mesh, dx=dx_far))
 
-    return h_invs, l2errs, lmaxerrs, laerrs, uh, err_fun
+    return h_invs, l2errs, lmaxerrs, laerrs, uh, err_fun, conds
 
 
 if __name__ == "__main__":
-    p = 1; n_max = 300
-    h_invs, l2errs, lmaxerrs, laerrs, uh, err = test5(p, n_max, log_scle=True)
-    plt_sclr_log(h_invs[1:], l2errs[1:]); plt_sclr_log(h_invs[1:], lmaxerrs[1:])
+    p = 1; n_max = 200
+    h_invs, l2errs, lmaxerrs, laerrs, uh, err, conds = test8(p, n_max, log_scle=True)
+    plt_sclr_log(h_invs[1:], l2errs[1:], title='Norma L2 funkcji Pi u - u_h', xlabel="h^-1", ylabel="||-||_L2"); plt_sclr_log(h_invs[1:], lmaxerrs[1:], title='Norma L2 funkcji Pi u - u_h', xlabel="h^-1", ylabel="||-||_L2")
+    print(f"h_invs : {h_invs}, conds : {conds}")
