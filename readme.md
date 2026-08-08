@@ -36,5 +36,5 @@ localization near the discontinuity.
 .
 ├── thesis/       # LaTeX sources (to be added, I still have to finish it)
 ├── src/          # FEniCSx implementation
-└── experiments/  # scripts and numerical results
+└── tests/        # scripts and numerical results
 ```
