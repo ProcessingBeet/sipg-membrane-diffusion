@@ -10,7 +10,7 @@ from src.visualization import *
 from src.postprocess import *
 from ufl import And, ge, le
 
-QDEG = 8           # quadrature degree for f and for the error
+QDEG = 16          # quadrature degree for f and for the error
 
 
 def u_1(x):
@@ -79,19 +79,14 @@ def set_domain_and_functions_incl(h_inv, p):
     return mesh, V, mt, x, f_ufl, T
 
 
-def conv_h_memSqre_nitsche(p, n_max, log_scle=False):
-    lmaxerrs = []; h_invs = []; l2errs = []; laerrs = []
+def conv_h_memSqre_nitsche(p, h_invs):
+    lmaxerrs = []; l2errs = []; laerrs = []
 
     # IMPORTANT: h_inv must be divisible by 4, so that the mesh has
     # vertices exactly at x,y = 0.25 and 0.75 (otherwise tagging
     # will not find the interface facets and the test simply won't work).
-    if log_scle:
-        ln_n_max = int(np.floor(np.log(n_max)))
-        raw = np.unique(np.floor(np.exp(np.arange(0, ln_n_max + 1))).astype(int) + 2)
-        h_invs = np.unique(((raw + 3) // 4) * 4)
-        h_invs = h_invs[h_invs > 0]
-    else:
-        h_invs = np.arange(4, n_max, 4).astype(int)
+    h_invs = np.array(h_invs)
+    assert np.all(h_invs % 4 == 0)
 
     ratio = max(len(h_invs) // 10, 1); sgma = 20 * p**2
 
@@ -117,8 +112,11 @@ def conv_h_memSqre_nitsche(p, n_max, log_scle=False):
 
 
 if __name__ == "__main__":
-    p = 1; n_max = 200
-    h_invs, l2errs, lmaxerrs, laerrs, uh, err = conv_h_memSqre_nitsche(p, n_max, log_scle=True)
+    p = 1; h_invs = [8, 16, 32, 64, 128]
+    h_invs, l2errs, lmaxerrs, laerrs, uh, err = conv_h_memSqre_nitsche(p, h_invs)
     plt_sclr_log(h_invs, l2errs, title='L2 norm of u_h - u', xlabel="h^-1", ylabel="||-||_L2"); plt_sclr_log(h_invs, lmaxerrs, title='Lmax norm of u_h - u', xlabel="h^-1", ylabel="||-||_Lmax")
-    l2errs = np.array(l2errs)
-    print(f"h_invs : {h_invs}, l2errs : {l2errs}, rates : {np.log(l2errs[:-1] / l2errs[1:]) / np.log(h_invs[1:] / h_invs[:-1])}")
+    rate = lambda e: np.log(e[:-1] / e[1:]) / np.log(h_invs[1:] / h_invs[:-1])
+    l2errs = np.array(l2errs); lmaxerrs = np.array(lmaxerrs)
+    print(f"h_invs   : {h_invs}")
+    print(f"l2errs   : {l2errs}, rates : {rate(l2errs)}")
+    print(f"lmaxerrs : {lmaxerrs}, rates : {rate(lmaxerrs)}")
