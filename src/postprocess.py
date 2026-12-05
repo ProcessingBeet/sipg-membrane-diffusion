@@ -2,7 +2,7 @@ import numpy as np
 import basix
 from mpi4py import MPI
 from collections import deque
-from ufl import SpatialCoordinate, Measure
+from ufl import Measure
 from dolfinx.fem import assemble_scalar, form, Expression
 from dolfinx.mesh import meshtags
 

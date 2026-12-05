@@ -2,9 +2,7 @@ from dolfinx.fem import Function, functionspace, Expression, Constant
 from petsc4py import PETSc
 import numpy as np
 import ufl
-from ufl import SpatialCoordinate, div, grad, conditional, gt, le, Measure
-# for functions
-from ufl import exp, sin, cos, pi
+from ufl import SpatialCoordinate, div, grad, conditional, Measure
 from src.assembler import *
 from src.topology import *
 from src.visualization import *
@@ -82,7 +80,6 @@ def build_static_incl(n, p):
     mesh = crt_msh_sqre(n, n)
     V = functionspace(mesh, ("DG", p))
     mt = tag_msh_sqre_incl(mesh)
-    bcs = bcs_msh_sqre(V)
     x = SpatialCoordinate(mesh)
 
     eps_c = Constant(mesh, PETSc.ScalarType(1.0))  # placeholder value, replaced in the loop

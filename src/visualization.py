@@ -70,7 +70,6 @@ def plt_fun_diff(uh1, uh2=None, absl=False, title=None):
         if True, takes absolute value
     """
     V = uh1.function_space
-    mesh = V.mesh
 
     # difference in dofs
     if uh2 is None:
@@ -157,7 +156,7 @@ def plt_sclr(param, res, title="Convergence", xlabel="h", ylabel="Error", tempo=
     plt.figure()
     plt.plot(param, res)
     if tempo is not None:
-        plt.plot(param, (error[0]/param[0]) * param**(tempo), marker='o', c='r')
+        plt.plot(param, (res[0]/param[0]) * param**(tempo), marker='o', c='r')
     plt.xlabel(xlabel)
     plt.ylabel(ylabel)
     plt.title(title)
@@ -174,7 +173,6 @@ def plt_fcts_byTag(mesh, mt):
     '''
     fdim = mesh.topology.dim - 1
     # create facet geometry for plotting
-    tdim = mesh.topology.dim
 
     topology, cell_types, geometry = vtk_mesh(mesh, fdim)
     grid = pv.UnstructuredGrid(topology, cell_types, geometry)

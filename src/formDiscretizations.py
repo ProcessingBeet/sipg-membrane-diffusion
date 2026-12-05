@@ -1,7 +1,4 @@
-from ufl import (
-    inner, grad, jump, avg, dx, dS,
-    TestFunction, TrialFunction, Measure
-)
+from ufl import inner, grad, jump, avg, dx
 
 ''' 
 Naming: [obj]_[subtype_obj]_[var]

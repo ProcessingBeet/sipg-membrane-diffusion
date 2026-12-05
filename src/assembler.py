@@ -1,13 +1,12 @@
 import numpy as np
-from dolfinx import default_scalar_type
 from dolfinx.fem import (
-    functionspace, Constant,
+    functionspace,
     Function
 )
 from dolfinx.fem.petsc import LinearProblem
 from ufl import (
     TrialFunction, TestFunction, FacetNormal, CellDiameter,
-    inner, grad, avg, jump, dx, Measure, div
+    Measure
 )
 from ufl.core.expr import Expr
 
@@ -114,7 +113,6 @@ def crt_form_dirKacz_possLin_sqreMemSqre(
     """
     # space handling
     V = functionspace(mesh, ("DG", p))
-    fdim = mesh.topology.dim - 1
     dS = Measure("dS", domain=mesh, subdomain_data=mt)
 
     u, v = TrialFunction(V), TestFunction(V)

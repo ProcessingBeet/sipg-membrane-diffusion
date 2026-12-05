@@ -3,7 +3,6 @@ from mpi4py import MPI
 from dolfinx import default_scalar_type
 from dolfinx.mesh import (
     create_unit_square,
-    locate_entities,
     meshtags,
     CellType,
 )

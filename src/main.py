@@ -1,9 +1,7 @@
 from dolfinx.fem import Function, functionspace, Expression
 import numpy as np
 import ufl
-from ufl import SpatialCoordinate, div, grad, conditional, gt, le
-# for functions
-from ufl import exp, sin, cos, pi
+from ufl import SpatialCoordinate, div, grad, conditional
 from src.assembler import *
 from src.topology import *
 from src.visualization import *
@@ -64,8 +62,7 @@ def f_ufl_pieces_incl(x, kpa_expr):
 def set_domain_and_functions_incl(h_inv, p):
     mesh = crt_msh_sqre(h_inv, h_inv)
     V = functionspace(mesh, ("DG", p))
-    mt = tag_msh_sqre_incl(mesh)          # <-- the only real change
-    bcs = bcs_msh_sqre(V)                 # unchanged
+    mt = tag_msh_sqre_incl(mesh)
     x = SpatialCoordinate(mesh)
 
     f = Function(V)
