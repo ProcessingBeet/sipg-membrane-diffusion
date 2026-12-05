@@ -18,6 +18,7 @@ variation:
     3d - warped in 3d;
     diff - plots difference;
     log - loglog plot;
+    logCmp - loglog plot comparing several results;
     byTag - visualization by meshtags of facets;
 
 Parameters order:
@@ -111,6 +112,34 @@ def plt_sclr_log(param, res, title="Convergence", xlabel="h_inv", ylabel="Error"
     plt.xlabel(xlabel)
     plt.ylabel(ylabel)
     plt.title(title)
+    plt.grid(True, which="both", linestyle="--", linewidth=0.5)
+    plt.show()
+
+def plt_sclr_logCmp(param, ress, labels, title="Convergence", xlabel="h_inv", ylabel="Error", tempo=None):
+    """
+    Plots several scalars in one log-log figure, usually errors to compare.
+
+    Parameters
+    ----------
+    param - array-like
+        parameter
+    ress - list of array-like
+        results of tests, usually errors, one per curve.
+    labels - list of strings
+        legend labels, one per curve.
+    tempo - float | None
+        slope of reference line param**tempo, drawn through the first point of ress[0].
+    """
+    param = np.asarray(param, dtype=float)
+    plt.figure()
+    for res, label in zip(ress, labels):
+        plt.loglog(param, res, marker='o', label=label)
+    if tempo is not None:
+        plt.loglog(param, ress[0][0] * (param / param[0])**tempo, linestyle='--', c='k', label=f"h^{-tempo:g}")
+    plt.xlabel(xlabel)
+    plt.ylabel(ylabel)
+    plt.title(title)
+    plt.legend()
     plt.grid(True, which="both", linestyle="--", linewidth=0.5)
     plt.show()
 

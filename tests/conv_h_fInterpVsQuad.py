@@ -11,21 +11,14 @@ from ufl import And, ge, le
 # ---------------------------------------------------------------------------
 # Influence of interpolating f on convergence.
 #
-# Same problem as conv_h_memSqre_strongBC (inclusion [0.25,0.75]^2 without Dirichlet, steep
-# bump inside), same assembler (Nitsche), two ways of passing f:
-#   1. Pi(f, V) - f interpolated at vertices (as in the tests so far),
+# Problem from conv_h_memSqre_strongBC, Nitsche assembler, f passed as:
+#   1. Pi(f, V) - interpolated at vertices,
 #   2. f        - UFL expression, integrated with quadrature of degree QDEG.
-#
-# The inclusion "floats": its level is set only by the flux balance
-#   int_Gamma T [u_h] = int_Omega1 f_h,
-# so the error delta = int_Omega1 (Pi f - f) shifts the whole inclusion by
-# delta / int_Gamma T. For a steep bump delta is large on coarse meshes.
-#
-# Error measured against u_ex at quadrature points (always inside a cell,
-# so the conditional picks the correct side) - no layers cut.
+# Error against u_ex at quadrature points, no layers cut.
+# delta = int over inclusion of (Pi f - f).
 # ---------------------------------------------------------------------------
 
-R_BUMP = 0.2       # bump radius; smaller -> harder to interpolate
+R_BUMP = 0.2       # bump radius; 0.05 shows the effect clearly
 QDEG = 8           # quadrature degree for f and for the error
 PETSC_LU = {"ksp_type": "preonly", "pc_type": "lu", "pc_factor_mat_solver_type": "mumps"}
 
@@ -128,5 +121,5 @@ if __name__ == "__main__":
     print(f"L2, f = ufl (QDEG)  : {errs_ufl},  rates: {rate(errs_ufl)}")
     print(f"delta = int (Pi f - f) over inclusion : {deltas}")
 
-    plt_sclr_log(h_invs, errs_Pi, title='L2 u_h - u, f = Pi(f, V)', xlabel="h^-1", ylabel="||-||_L2")
-    plt_sclr_log(h_invs, errs_ufl, title='L2 u_h - u, f by quadrature', xlabel="h^-1", ylabel="||-||_L2")
+    plt_sclr_logCmp(h_invs, [errs_Pi, errs_ufl], ["f = Pi(f, V)", f"f by quadrature (QDEG={QDEG})"],
+                    title=f'L2 u_h - u, R_BUMP={R_BUMP}', xlabel="h^-1", ylabel="||-||_L2", tempo=-2)
