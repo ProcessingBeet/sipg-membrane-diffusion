@@ -124,7 +124,7 @@ def form_sipgKacz_poss_Nitche(
 
     # exterior boundary – weak (Nitsche) Dirichlet imposition
     a += (
-          (gamma / h) * inner(u, v) * ds_ext
+          (gamma * kappa / h) * inner(u, v) * ds_ext
         - inner(inner(kappa * grad(u), n), v) * ds_ext
         - inner(inner(kappa * grad(v), n), u) * ds_ext
     )
@@ -159,7 +159,7 @@ def lhs_sipgKacz_poss(
     L = inner(f, v) * dx
 
     if g is not None:
-        L -= form_sipgKacz_poss(g, v, dS_int, dS_mem, h, n, kappa, sigma, T) #to chyba jest błąd! 
+        L -= form_sipgKacz_poss(g, v, dS_int, dS_mem, h, n, kappa, sigma, T)
 
     return L
 

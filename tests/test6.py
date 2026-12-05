@@ -1,210 +1,127 @@
-"""
-Test zbieżności solution-to-solution (bez analitycznego u_ex).
-
-Idea:
-    1. Rozwiąż na siatce referencyjnej h_ref (gęstej) -> uh_ref
-    2. Dla każdego h_inv < h_ref:
-        a. Rozwiąż na grubej siatce -> uh_coarse
-        b. Interpoluj uh_ref na grubą siatkę -> uh_ref_coarse
-        c. Licz ||uh_coarse - uh_ref_coarse||_{L2, Lmax}
-    3. Rysuj log-log błędów vs h = 1/h_inv
-
-Wymaga: src.assembler, src.topology, src.visualization, src.postprocess
-dokładnie tak jak test4.
-"""
-
-from mpi4py import MPI
+from dolfinx.fem import Function, functionspace, Expression
 import numpy as np
-from dolfinx.fem import Function, functionspace, create_interpolation_data
-from ufl import SpatialCoordinate, div, grad, conditional, gt
+import ufl
+from ufl import SpatialCoordinate, div, grad, conditional, gt, le
+# for functions
 from ufl import exp, sin, cos, pi
-
 from src.assembler import *
 from src.topology import *
 from src.visualization import *
 from src.postprocess import *
+from ufl import And, ge, le
 
-
-# ---------------------------------------------------------------------------
-# Funkcje testu – te same co w test4
-# ---------------------------------------------------------------------------
 
 def u_1(x):
-    return x[0]**2 + x[1]**2 + 2
+    r2 = (x[0]-0.5)**2 + (x[1]-0.5)**2
+    mask = r2 < 0.2**2
+    r2[mask] += np.exp(-1.0 / (1.0 - r2[mask] / 0.2**2))
+    
+    return r2
+
+def u1_ufl(x):
+    r2 = (x[0]-0.5)**2 + (x[1]-0.5)**2
+    return r2 + ufl.conditional(
+        ufl.lt(r2, 0.2**2),
+        ufl.exp(-1.0 / (1.0 - r2 / 0.2**2)),
+        0.0,
+    )
 
 def u_2(x):
-    return x[0]**2 + x[1]**2 + 1
+    return (x[0]-0.5)**2 + (x[1]-0.5)**2 + 1
 
-def u_ex(x):
-    return np.where(x[1] > 0.5, u_1(x), u_2(x))
-
-def kpa_fun(x):
-    return 1.0 + x[0] - x[0]   # stałe 1, ale zachowuje kształt array
+def u2_ufl(x):
+    return (x[0]-0.5)**2 + (x[1]-0.5)**2 + 1
 
 def T_np(x):
-    return 1.0 + x[0] - x[0]
+    return 0.5 + x[0] - x[0]
 
-def f_ufl_pieces(x, kpa_expr):
-    from ufl import div, grad
-    from ufl import conditional, gt
-    f1 = -div(kpa_expr * grad(x[0]**2 + x[1]**2 + 2))
-    f2 = -div(kpa_expr * grad(x[0]**2 + x[1]**2 + 1))
-    return conditional(gt(x[1], 0.5), f1, f2)
+def T_ufl(x):
+    return 0.5 + x[0] - x[0]
+
+def kpa_fun(x):
+    values = 1 + x[0] - x[0]
+    return values
+
+def inside_incl(x, a=0.25, b=0.75):
+    return And(And(ge(x[0], a), le(x[0], b)), And(ge(x[1], a), le(x[1], b)))
+
+def inside_incl_np(x, a=0.25, b=0.75):
+    return (x[0] >= a) & (x[0] <= b) & (x[1] >= a) & (x[1] <= b)
 
 
-def build_problem(h_inv, p, sgma):
-    """Buduje siatkę, interpoluje funkcje, zwraca (mesh, V, mt, f, kpa, T, Pi_u_ex)."""
-    from dolfinx.fem import Expression
+def u_ex_incl(x):
+    return np.where(inside_incl_np(x), u_1(x), u_2(x))
+
+def u_ex_ufl_incl(x):
+    return conditional(inside_incl(x), u1_ufl(x), u2_ufl(x))
+
+def f_ufl_pieces_incl(x, kpa_expr):
+    f1_ufl = -div(kpa_expr * grad(u1_ufl(x)))
+    f2_ufl = -div(kpa_expr * grad(u2_ufl(x)))
+    return conditional(inside_incl(x), f1_ufl, f2_ufl)
+
+
+def set_domain_and_functions_incl(h_inv, p):
     mesh = crt_msh_sqre(h_inv, h_inv)
-    V    = functionspace(mesh, ("DG", p))
-    mt   = tag_msh_sqre_mdle(mesh)
-    x    = SpatialCoordinate(mesh)
+    V = functionspace(mesh, ("DG", p))
+    mt = tag_msh_sqre_incl(mesh)          # <-- jedyna realna zmiana
+    bcs = bcs_msh_sqre(V)                 # bez zmian
+    x = SpatialCoordinate(mesh)
 
-    kpa  = Function(V); kpa.interpolate(kpa_fun)
-    T    = Function(V); T.interpolate(T_np)
+    f = Function(V)
+    kpa = Function(V)
+    kpa.interpolate(kpa_fun)
 
-    f_ufl  = f_ufl_pieces(x, kpa_fun(x))
+    f_ufl = f_ufl_pieces_incl(x, kpa_fun(x))
     f_expr = Expression(f_ufl, V.element.interpolation_points)
-    f      = Function(V); f.interpolate(f_expr)
+    f.interpolate(f_expr)
 
-    Pi_u_ex = Pi(u_ex, V)
+    T = Function(V)
+    T.interpolate(T_np)
 
-    return mesh, V, mt, f, kpa, T, Pi_u_ex
-
-
-def solve_on(h_inv, p, sgma):
-    """Rozwiązuje problem, zwraca (uh, mesh, V, mt)."""
-    mesh, V, mt, f, kpa, T, Pi_u_ex = build_problem(h_inv, p, sgma)
-    uh = crt_form_dirKacz_possLin_sqreMemMid_v2(
-        mesh, mt,
-        kpa=kpa, f=f, g=Pi_u_ex, T=T,
-        p=p, sgma=sgma,
-        petsc_opt={
-            "ksp_type":  "cg",
-            "pc_type":   "jacobi",
-            "ksp_rtol":  1e-10,
-        },
-    )
-    return uh, mesh, V, mt
+    return mesh, V, mt, f, kpa, T
 
 
-def interpolate_to(uh_src, V_dst):
-    """
-    Interpoluje uh_src (zdefiniowane na mesh_src) do przestrzeni V_dst
-    (zdefiniowanej na innej siatce) używając dolfinx 0.9/0.10 API:
-        create_interpolation_data(V_to, V_from, cells) 
-        + interpolate_nonmatching(u0, cells, interp_data)
-    """
-    mesh_dst  = V_dst.mesh
-    V_src     = uh_src.function_space
-    tdim      = mesh_dst.topology.dim
-    cells     = np.arange(
-        mesh_dst.topology.index_map(tdim).size_local, dtype=np.int32
-    )
+def test8(p, n_max, log_scle=False):
+    lmaxerrs = []; h_invs = []; l2errs = []; laerrs = []
 
-    interp_data = create_interpolation_data(V_dst, V_src, cells, padding=1e-10)
+    # WAŻNE: h_inv musi być podzielne przez 4, żeby siatka miała
+    # wierzchołki dokładnie na x,y = 0.25 i 0.75 (inaczej tagowanie
+    # nie znajdzie facetów interfejsu i test zwyczajnie nie zadziała).
+    if log_scle:
+        ln_n_max = int(np.floor(np.log(n_max)))
+        raw = np.unique(np.floor(np.exp(np.arange(0, ln_n_max + 1))).astype(int) + 2)
+        h_invs = np.unique(((raw + 3) // 4) * 4)
+        h_invs = h_invs[h_invs > 0]
+    else:
+        h_invs = np.arange(4, n_max, 4).astype(int)
 
-    uh_on_dst = Function(V_dst)
-    uh_on_dst.interpolate_nonmatching(uh_src, cells, interp_data)
-    return uh_on_dst
+    ratio = max(len(h_invs) // 10, 1); sgma = 20 * p**2
 
+    for idx, h_inv in enumerate(h_invs):
+        if idx % ratio == 0:
+            print(f"{(idx/len(h_invs))*100:.1f}% done")
 
-# ---------------------------------------------------------------------------
-# Główna funkcja testu
-# ---------------------------------------------------------------------------
+        mesh, V, mt, f, kpa, T = set_domain_and_functions_incl(h_inv, p)
+        Pi_u_ex = Pi(u_ex_incl, V)
 
-def test_s2s(p=1, h_ref=80, h_coarse_list=None, log_scle=False):
-    """
-    Parameters
-    ----------
-    p            - stopień wielomianów DG
-    h_ref        - gęstość siatki referencyjnej (h = 1/h_ref)
-    h_coarse_list - lista h_inv dla grubych siatek; None -> automatyczna
-    log_scle     - czy logarytmicznie rozmieszczać siatki
+        uh= crt_form_dirKacz_possLin_sqreMemSqre_v2(
+            mesh, mt,
+            kpa=kpa, f=f, g=Pi_u_ex, T=T,
+            p=p, sgma=sgma
+        )
+        err_fun = Function(V); err_fun.x.array[:] = uh.x.array - Pi_u_ex.x.array
+        plt_fun_3d(err_fun)
+        dx_far, _ = trim_meas_mt_lay(mesh, mt, 1, 2)
+        lmaxerrs.append(norm_fun_Lp(err_fun, mesh, 100, dx=dx_far))
+        l2errs.append(norm_fun_L2(err_fun, mesh, dx=dx_far))
 
-    Returns
-    -------
-    h_invs, l2errs, lmaxerrs, uh_ref, err_fun (ostatni z pętli)
-    """
-    sgma = 20 * p**2
+    return h_invs, l2errs, lmaxerrs, laerrs, uh, err_fun
 
-    # --- siatka referencyjna ---
-    print(f"Solving reference problem on h_inv={h_ref}...")
-    uh_ref, mesh_ref, V_ref, mt_ref = solve_on(h_ref, p, sgma)
-    print(f"  dofs_ref = {V_ref.dofmap.index_map.size_global}")
-
-    # --- grube siatki ---
-    if h_coarse_list is None:
-        if log_scle:
-            ln_max = int(np.floor(np.log(h_ref)))
-            h_coarse_list = np.unique(
-                np.floor(np.exp(np.arange(1, ln_max))).astype(int) + 2
-            )
-            h_coarse_list = h_coarse_list[h_coarse_list < h_ref]
-        else:
-            h_coarse_list = np.arange(4, h_ref, max(1, h_ref // 15), dtype=int)
-
-    l2errs   = []
-    lmaxerrs = []
-    h_invs   = []
-    err_fun  = None
-
-    for h_inv in h_coarse_list:
-        print(f"  h_inv={h_inv:4d}  ...", end="", flush=True)
-
-        # rozwiąż na grubej siatce
-        uh_c, mesh_c, V_c, mt_c = solve_on(h_inv, p, sgma)
-
-        # interpoluj referencję na grubą siatkę
-        uh_ref_on_c = interpolate_to(uh_ref, V_c)
-
-        # błąd
-        err_fun = Function(V_c)
-        err_fun.x.array[:] = uh_c.x.array - uh_ref_on_c.x.array
-
-        dx_far, _ = trim_meas_mt(mesh_c, mt_c, 1)
-        l2   = norm_fun_L2(err_fun, mesh_c, dx=dx_far)
-        lmax = norm_fun_Lmax(err_fun)
-
-        l2errs.append(l2)
-        lmaxerrs.append(lmax)
-        h_invs.append(h_inv)
-        print(f"  L2={l2:.3e}  Lmax={lmax:.3e}")
-
-    h_invs = np.array(h_invs)
-
-    # --- rząd zbieżności (regresja log-log) ---
-    if len(h_invs) > 2:
-        log_h  = np.log(1.0 / h_invs)
-        log_e2 = np.log(np.array(l2errs)   + 1e-30)
-        log_em = np.log(np.array(lmaxerrs) + 1e-30)
-        rate_l2,   _ = np.polyfit(log_h, log_e2, 1)
-        rate_lmax, _ = np.polyfit(log_h, log_em, 1)
-        print(f"\nEstimated convergence rate  L2={rate_l2:.2f}  Lmax={rate_lmax:.2f}")
-        print(f"(expected ~{p+1} for L2, ~{p+1} for Lmax in DG-{p})")
-
-    return h_invs, l2errs, lmaxerrs, uh_ref, err_fun
-
-
-# ---------------------------------------------------------------------------
-# Uruchomienie
-# ---------------------------------------------------------------------------
 
 if __name__ == "__main__":
-    p     = 1
-    h_ref = 80      # referencja – ok. 60^2 * 2 trójkąty, powinno się zmieścić
-                    # spokojnie w 16 GB dla DG-1
-
-    h_coarse_list = [4, 6, 8, 10, 14, 18, 24, 32, 42]   # < h_ref
-
-    h_invs, l2errs, lmaxerrs, uh_ref, err_fun = test_s2s(
-        p=p,
-        h_ref=h_ref,
-        h_coarse_list=h_coarse_list,
-        log_scle=False,
-    )
-
-    # wykresy
-    plt_sclr_log(h_invs, l2errs,   title="L2 s2s")
-    plt_sclr_log(h_invs, lmaxerrs, title="Lmax s2s")
-    plt_fun_3d(err_fun)   # błąd ostatniej (najgęstszej grubej) siatki
+    p = 1; n_max = 200
+    h_invs, l2errs, lmaxerrs, laerrs, uh, err = test8(p, n_max, log_scle=True)
+    plt_sclr_log(h_invs[1:], l2errs[1:], title='Norma L2 funkcji Pi u - u_h', xlabel="h^-1", ylabel="||-||_L2"); plt_sclr_log(h_invs[1:], lmaxerrs[1:], title='Norma Lmax funkcji Pi u - u_h', xlabel="h^-1", ylabel="||-||_L2")
+    l2errs = np.array(l2errs)
+    print(f"h_invs : {h_invs}, {np.log(l2errs[1:] / l2errs[:-1])}")

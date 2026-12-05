@@ -124,4 +124,4 @@ if __name__ == "__main__":
     p = 1; n_max = 200
     h_invs, l2errs, lmaxerrs, laerrs, uh, err, conds = test8(p, n_max, log_scle=True)
     plt_sclr_log(h_invs[1:], l2errs[1:], title='Norma L2 funkcji Pi u - u_h', xlabel="h^-1", ylabel="||-||_L2"); plt_sclr_log(h_invs[1:], lmaxerrs[1:], title='Norma L2 funkcji Pi u - u_h', xlabel="h^-1", ylabel="||-||_L2")
-    print(f"h_invs : {h_invs}, conds : {conds}")
+    print(f"h_invs : {h_invs}, l2errs : {l2errs}")
