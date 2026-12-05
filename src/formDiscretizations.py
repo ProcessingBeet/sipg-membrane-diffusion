@@ -14,7 +14,7 @@ subtypes:
     sipgKacz - symmetrical internal penalty;
 
 variations:
-    poss - Poisson problem with constant diffusion parametar;
+    poss - Poisson problem, -Δu = f;
     Nitche - enforcing boundary conditions via Nitche method;
 
 Parameters order: 
@@ -31,7 +31,7 @@ def form_sipgKacz_poss(
     # 2.
         dS_int, dS_mem, h, n,
     # 3. 
-        kappa, sigma, T=None
+        sigma, T=None
     ):
     """
     SIPG bilinear form a(u, v).
@@ -44,14 +44,13 @@ def form_sipgKacz_poss(
     dS_mem    - membrane facet measure  (dS(1))
     h         - cell size (CellDiameter or similar)
     n         - FacetNormal
-    kappa     - diffusion coefficient
     sigma     - SIPG penalty parameter
     T         - transmission coefficient; if None, membrane treated as plain SIPG
 
     returns a : uhl 
     """
     # volume term
-    a = inner(kappa * grad(u), grad(v)) * dx
+    a = inner(grad(u), grad(v)) * dx
 
     # interior interfaces (non-membrane)
     a += (
@@ -81,7 +80,7 @@ def form_sipgKacz_poss_Nitche(
     dS_int, dS_mem, ds_ext,
     h, n,
     # 3.
-    kappa, sigma, gamma, T=None,
+    sigma, gamma, T=None,
     ):
     """
     SIPG bilinear form a(u, v), with weak (Nitsche) imposition of the
@@ -95,14 +94,13 @@ def form_sipgKacz_poss_Nitche(
     ds_ext    - exterior boundary measure (ds(3) - outer Dirichlet boundary)
     h         - cell size (CellDiameter or similar)
     n         - FacetNormal
-    kappa     - diffusion coefficient
     sigma     - SIPG penalty parameter (interior facets)
     gamma     - Nitsche penalty parameter (exterior boundary)
     T         - transmission coefficient; if None, membrane treated as plain SIPG
     returns a : ufl form
     """
     # volume term
-    a = inner(kappa * grad(u), grad(v)) * dx
+    a = inner(grad(u), grad(v)) * dx
 
     # interior interfaces (non-membrane)
     a += (
@@ -124,9 +122,9 @@ def form_sipgKacz_poss_Nitche(
 
     # exterior boundary – weak (Nitsche) Dirichlet imposition
     a += (
-          (gamma * kappa / h) * inner(u, v) * ds_ext
-        - inner(inner(kappa * grad(u), n), v) * ds_ext
-        - inner(inner(kappa * grad(v), n), u) * ds_ext
+          (gamma / h) * inner(u, v) * ds_ext
+        - inner(inner(grad(u), n), v) * ds_ext
+        - inner(inner(grad(v), n), u) * ds_ext
     )
 
     return a
@@ -138,7 +136,7 @@ def lhs_sipgKacz_poss(
     #2. 
         dS_int, dS_mem, h, n, 
     #3. 
-        f, kappa, T, g,
+        f, T, g,
     #4. 
         sigma
     ):
@@ -152,14 +150,14 @@ def lhs_sipgKacz_poss(
     dx        - volume measure
     g         - Neumann / Robin boundary data; if None, only volume term
     ds_ext    - exterior boundary measure (required when g is not None)
-    kappa, sigma, h, n - needed for SIPG boundary flux when g is Dirichlet lift
+    sigma, h, n - needed for SIPG boundary flux when g is Dirichlet lift
 
     returns L
     """
     L = inner(f, v) * dx
 
     if g is not None:
-        L -= form_sipgKacz_poss(g, v, dS_int, dS_mem, h, n, kappa, sigma, T)
+        L -= form_sipgKacz_poss(g, v, dS_int, dS_mem, h, n, sigma, T)
 
     return L
 
@@ -169,7 +167,7 @@ def lhs_sipgKacz_poss_Nitche(
     # 2.
     ds_ext, h, n,
     # 3.
-    f, kappa, g,
+    f, g,
     # 4.
     gamma,
     ):
@@ -183,7 +181,6 @@ def lhs_sipgKacz_poss_Nitche(
     ds_ext    - exterior boundary measure (ds(3))
     h, n      - cell size / facet normal (must match a())
     f         - source term (volume)
-    kappa     - diffusion coefficient
     g         - Dirichlet data on exterior boundary; None -> homogeneous
     gamma     - Nitsche penalty parameter (must match a())
     returns L
@@ -193,7 +190,7 @@ def lhs_sipgKacz_poss_Nitche(
     if g is not None:
         L += (
               (gamma / h) * inner(g, v) * ds_ext
-            - inner(inner(kappa * grad(v), n), g) * ds_ext
+            - inner(inner(grad(v), n), g) * ds_ext
         )
 
     return L

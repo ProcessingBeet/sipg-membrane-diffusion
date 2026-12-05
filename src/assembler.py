@@ -26,7 +26,7 @@ subtypes:
     dirKacz - with general dirichlet boundary condition, Kaczalski membrane;
 
 variations:
-    possLin - linear Poisson problem with constant diffusion paramter;
+    possLin - linear Poisson problem, -Δu = f;
     sqreMemMid - square domain with single membrane in the middle (y=0.5);
     sqreMemSqre - square domain with square membrane on 
 
@@ -60,7 +60,7 @@ def crt_form_dirKacz_possLin_sqreMemSqre(
     # 1. 
         mesh, mt,
     # 2. 
-        kpa, f, g = None, T = None, 
+        f, g = None, T = None, 
     # 3. 
         sgma = 10.0, p = 1,
     # 4.
@@ -85,8 +85,6 @@ def crt_form_dirKacz_possLin_sqreMemSqre(
         2 for inner facets, not the membrane. 1, for the membrane
     bcs - dirchletbcs
         dirchlets boundary conditions
-    kpa - callable | Function(V*)
-        difussion parameter
     f - callable | Function(V*)
         flux function
     g - callable | Function(V*) | None
@@ -125,11 +123,11 @@ def crt_form_dirKacz_possLin_sqreMemSqre(
     bcs = bcs_msh_sqre(V)
 
     # function handling
-    Pi_kpa = Pi(kpa, V); Pi_f = Pi(f, V)
+    Pi_f = Pi(f, V)
         
     # form definition, search disctretizations.py for further definitions
-    a = form_sipgKacz_poss(u, v, dS(2), dS(1), h, n, Pi_kpa, sgma, T)
-    L = lhs_sipgKacz_poss(v, dS(2), dS(1), h, n, Pi_f, Pi_kpa, T, g, sgma)
+    a = form_sipgKacz_poss(u, v, dS(2), dS(1), h, n, sgma, T)
+    L = lhs_sipgKacz_poss(v, dS(2), dS(1), h, n, Pi_f, T, g, sgma)
 
     problem = LinearProblem(
         a, L, bcs=bcs,
@@ -170,7 +168,7 @@ def crt_form_dirKacz_possLin_sqreMemSqre_v2(
     # 1.
     mesh, mt,
     # 2.
-    kpa, f, g = None, T = None,
+    f, g = None, T = None,
     # 3.
     sgma = 100.0, gma = 500.0, p = 1,
     # 4.
@@ -184,14 +182,12 @@ def crt_form_dirKacz_possLin_sqreMemSqre_v2(
     ):
     """
     Builds and solves DG for:
-        -∇·(kappa ∇u) = f  na Ω
+        -Δu = f  na Ω
         u = g               na ∂Ω    (narzucone słabo, metoda Nitschego)
     ----------
     mesh - mesh
     mt - meshtags
         1 for the membrane, 2 for interior facets, 3 for the exterior boundary
-    kpa - callable | Function(V*)
-        diffusion parameter
     f - callable | Function(V*)
         source term
     g - callable | Function(V*) | None
@@ -220,12 +216,12 @@ def crt_form_dirKacz_possLin_sqreMemSqre_v2(
     h = CellDiameter(mesh)
 
     # function handling
-    Pi_kpa = Pi(kpa, V); Pi_f = Pi(f, V)
+    Pi_f = Pi(f, V)
     Pi_g = Pi(g, V) if g is not None else None
 
     # form definition, search disctretizations.py for further definitions
-    a = form_sipgKacz_poss_Nitche(u, v, dS(2), dS(1), ds, h, n, Pi_kpa, sgma, gma, T)
-    L = lhs_sipgKacz_poss_Nitche(v, ds, h, n, Pi_f, Pi_kpa, Pi_g, gma)
+    a = form_sipgKacz_poss_Nitche(u, v, dS(2), dS(1), ds, h, n, sgma, gma, T)
+    L = lhs_sipgKacz_poss_Nitche(v, ds, h, n, Pi_f, Pi_g, gma)
 
     problem = LinearProblem(
         a, L,

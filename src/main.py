@@ -90,7 +90,7 @@ if __name__ == "__main__":
 
     uh = crt_form_dirKacz_possLin_sqreMemSqre_v2(
             mesh, mt,
-            kpa=kpa, f=f, g=Pi_u_ex, T=T,
+            f=f, g=Pi_u_ex, T=T,
             p=p, sgma=sgma, 
             petsc_opt = {
                 "ksp_type": "cg",

@@ -107,7 +107,7 @@ def test8(p, n_max, log_scle=False):
 
         uh= crt_form_dirKacz_possLin_sqreMemSqre_v2(
             mesh, mt,
-            kpa=kpa, f=f, g=Pi_u_ex, T=T,
+            f=f, g=Pi_u_ex, T=T,
             p=p, sgma=sgma
         )
         err_fun = Function(V); err_fun.x.array[:] = uh.x.array - Pi_u_ex.x.array

@@ -148,7 +148,7 @@ def test9(p, n, eps_min, eps_max, log_scle=False, n_points=25):
 
         uh, cond = crt_form_dirKacz_possLin_sqreMemSqre(
             mesh, mt,
-            kpa=kpa, f=f, g=Pi_u_ex, T=T,
+            f=f, g=Pi_u_ex, T=T,
             p=p, sgma=sgma,
             condInfo=True
         )
