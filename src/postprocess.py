@@ -1,7 +1,9 @@
 import numpy as np
+import basix
+from mpi4py import MPI
 from collections import deque
 from ufl import SpatialCoordinate, Measure
-from dolfinx.fem import assemble_scalar, form
+from dolfinx.fem import assemble_scalar, form, Expression
 from dolfinx.mesh import meshtags
 
 ''' 
@@ -24,6 +26,7 @@ subtypes:
 variations:
     mt - by meshtagged facets
     lay - how many layers should be removed
+    pts - evaluated at points inside cells
 
 Parameters order:
 
@@ -33,6 +36,24 @@ Parameters order:
 
 def norm_fun_Lmax(uh):
     return max(abs(uh.x.array))
+
+def norm_fun_Lmax_pts(uh, mesh, n_lat=10):
+    """
+    Calculates Lmax norm as max of abs over lattice points strictly inside cells.
+    Points on cell boundary are skipped, so piecewise expressions (conditional)
+    are always evaluated on the correct side of the membrane.
+
+    ----------
+    uh - function or ufl expression on mesh
+    mesh - mesh on which you calculate norm
+    n_lat - lattice size in each cell, (n_lat-1)(n_lat-2)/2 interior points on triangle
+
+    returns float
+    """
+    pts = basix.create_lattice(mesh.basix_cell(), n_lat, basix.LatticeType.equispaced, False)
+    cells = np.arange(mesh.topology.index_map(mesh.topology.dim).size_local, dtype=np.int32)
+    vals = Expression(uh, pts).eval(mesh, cells)
+    return mesh.comm.allreduce(np.max(np.abs(vals)), op=MPI.MAX)
 
 def norm_fun_L2(uh, mesh, dx=None):
     """
@@ -64,7 +85,7 @@ def norm_fun_Lp(uh, mesh, p=2, dx=None):
     """
     if dx is None:
         dx = Measure("dx", domain=mesh, metadata={"quadrature_degree": 6})
-    errp = assemble_scalar(form((uh) ** p * dx))
+    errp = assemble_scalar(form(abs(uh) ** p * dx))
     return np.power(errp, 1 / p)
 
 

@@ -1,7 +1,7 @@
 from dolfinx.fem import Function, functionspace, Expression
 import numpy as np
 import ufl
-from ufl import SpatialCoordinate, div, grad, conditional, gt, le
+from ufl import SpatialCoordinate, div, grad, conditional, gt, le, Measure
 # for functions
 from ufl import exp, sin, cos, pi
 from src.assembler import *
@@ -9,6 +9,8 @@ from src.topology import *
 from src.visualization import *
 from src.postprocess import *
 from ufl import And, ge, le
+
+QDEG = 8           # quadrature degree for f and for the error
 
 
 def u_1(x):
@@ -68,18 +70,13 @@ def set_domain_and_functions_incl(h_inv, p):
     bcs = bcs_msh_sqre(V)                 # unchanged
     x = SpatialCoordinate(mesh)
 
-    f = Function(V)
-    kpa = Function(V)
-    kpa.interpolate(kpa_fun)
-
+    # f as UFL expression, integrated by quadrature in the assembler (not interpolated)
     f_ufl = f_ufl_pieces_incl(x, kpa_fun(x))
-    f_expr = Expression(f_ufl, V.element.interpolation_points)
-    f.interpolate(f_expr)
 
     T = Function(V)
     T.interpolate(T_np)
 
-    return mesh, V, mt, f, kpa, T
+    return mesh, V, mt, x, f_ufl, T
 
 
 def conv_h_memSqre_strongBC(p, n_max, log_scle=False):
@@ -102,26 +99,28 @@ def conv_h_memSqre_strongBC(p, n_max, log_scle=False):
         if idx % ratio == 0:
             print(f"{(idx/len(h_invs))*100:.1f}% done")
 
-        mesh, V, mt, f, kpa, T = set_domain_and_functions_incl(h_inv, p)
+        mesh, V, mt, x, f_ufl, T = set_domain_and_functions_incl(h_inv, p)
         Pi_u_ex = Pi(u_ex_incl, V)
 
         uh, cond = crt_form_dirKacz_possLin_sqreMemSqre(
             mesh, mt,
-            f=f, g=Pi_u_ex, T=T,
-            p=p, sgma=sgma,
+            f=f_ufl, g=Pi_u_ex, T=T,
+            p=p, sgma=sgma, qdeg=QDEG,
             condInfo = True
         )
         conds.append(cond)
-        err_fun = Function(V); err_fun.x.array[:] = uh.x.array - Pi_u_ex.x.array
-        dx_far, _ = trim_meas_mt_lay(mesh, mt, 1, 2)
-        lmaxerrs.append(norm_fun_Lp(err_fun, mesh, 100, dx=dx_far))
-        l2errs.append(norm_fun_L2(err_fun, mesh, dx=dx_far))
+        # error against u_ex at quadrature points (inside cells), no layers cut
+        dxq = Measure("dx", domain=mesh, metadata={"quadrature_degree": QDEG})
+        err = uh - u_ex_ufl_incl(x)
+        lmaxerrs.append(norm_fun_Lmax_pts(err, mesh))
+        l2errs.append(norm_fun_L2(err, mesh, dx=dxq))
 
-    return h_invs, l2errs, lmaxerrs, laerrs, uh, err_fun, conds
+    return h_invs, l2errs, lmaxerrs, laerrs, uh, err, conds
 
 
 if __name__ == "__main__":
     p = 1; n_max = 200
     h_invs, l2errs, lmaxerrs, laerrs, uh, err, conds = conv_h_memSqre_strongBC(p, n_max, log_scle=True)
-    plt_sclr_log(h_invs[1:], l2errs[1:], title='L2 norm of Pi u - u_h', xlabel="h^-1", ylabel="||-||_L2"); plt_sclr_log(h_invs[1:], lmaxerrs[1:], title='L2 norm of Pi u - u_h', xlabel="h^-1", ylabel="||-||_L2")
-    print(f"h_invs : {h_invs}, l2errs : {l2errs}")
+    plt_sclr_log(h_invs, l2errs, title='L2 norm of u_h - u', xlabel="h^-1", ylabel="||-||_L2"); plt_sclr_log(h_invs, lmaxerrs, title='Lmax norm of u_h - u', xlabel="h^-1", ylabel="||-||_Lmax")
+    l2errs = np.array(l2errs)
+    print(f"h_invs : {h_invs}, l2errs : {l2errs}, rates : {np.log(l2errs[:-1] / l2errs[1:]) / np.log(h_invs[1:] / h_invs[:-1])}")

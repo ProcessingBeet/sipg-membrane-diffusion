@@ -177,9 +177,9 @@ def crt_form_dirKacz_possLin_sqreMemSqre_v2(
     sgma = 100.0, gma = 500.0, p = 1, qdeg = None,
     # 4.
     petsc_opt = {
-        "ksp_type": "cg",
-        "pc_type": "jacobi",
-        "ksp_rtol": 1e-8,
+        "ksp_type": "preonly",
+        "pc_type": "lu",
+        "pc_factor_mat_solver_type": "mumps",
         },
     # 5.
     verbalize = False

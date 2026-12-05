@@ -2,7 +2,7 @@ from dolfinx.fem import Function, functionspace, Expression, Constant
 from petsc4py import PETSc
 import numpy as np
 import ufl
-from ufl import SpatialCoordinate, div, grad, conditional, gt, le
+from ufl import SpatialCoordinate, div, grad, conditional, gt, le, Measure
 # for functions
 from ufl import exp, sin, cos, pi
 from src.assembler import *
@@ -10,6 +10,8 @@ from src.topology import *
 from src.visualization import *
 from src.postprocess import *
 from ufl import And, ge, le
+
+QDEG = 8           # quadrature degree for f and for the error
 
 
 def u_1(x):
@@ -83,36 +85,30 @@ def build_static_incl(n, p):
     bcs = bcs_msh_sqre(V)
     x = SpatialCoordinate(mesh)
 
-    kpa = Function(V)
-    kpa.interpolate(kpa_fun)
-
     eps_c = Constant(mesh, PETSc.ScalarType(1.0))  # placeholder value, replaced in the loop
 
+    # f as UFL expression, integrated by quadrature in the assembler (not interpolated)
     f_ufl = f_ufl_pieces_incl(x, kpa_fun(x), eps_c)
-    f_expr = Expression(f_ufl, V.element.interpolation_points)
 
     T_ufl_expr = T_ufl(eps_c, x)
     T_expr = Expression(T_ufl_expr, V.element.interpolation_points)
 
-    return mesh, V, mt, kpa, eps_c, f_expr, T_expr
+    return mesh, V, mt, x, eps_c, f_ufl, T_expr
 
 
-def update_eps_dependent(V, eps_c, eps, f_expr, T_expr):
+def update_eps_dependent(V, eps_c, eps, T_expr):
     """Cheap: only replaces the Constant value + interpolation (no recompilation)."""
     eps_c.value = eps
-
-    f = Function(V)
-    f.interpolate(f_expr)
 
     T = Function(V)
     T.interpolate(T_expr)
 
-    return f, T
+    return T
 
 
 def make_eps_range(eps_min, eps_max, n_points=25, log_scle=False):
     """
-    Zwraca posortowana rosnaco tablice wartosci eps w [eps_min, eps_max].
+    Returns an ascending array of eps values in [eps_min, eps_max].
     log_scle=True -> evenly on a logarithmic scale (good when
     eps_min/eps_max differ by orders of magnitude), otherwise linearly.
     """
@@ -132,32 +128,33 @@ def conv_eps_memSqre(p, n, eps_min, eps_max, log_scle=False, n_points=25):
     ratio = max(len(eps_vals) // 10, 1)
     sgma = 20 * p ** 2
 
-    # buduj mesh/V/mt/kpa/eps_c/f_expr/T_expr TYLKO RAZ
-    mesh, V, mt, kpa, eps_c, f_expr, T_expr = build_static_incl(n, p)
-    dx_far, _ = trim_meas_mt_lay(mesh, mt, 1, 2)
+    # build mesh/V/mt/eps_c/f_ufl/T_expr ONLY ONCE
+    mesh, V, mt, x, eps_c, f_ufl, T_expr = build_static_incl(n, p)
+    dxq = Measure("dx", domain=mesh, metadata={"quadrature_degree": QDEG})
 
     uh = None
-    err_fun = None
+    err = None
 
     for idx, eps in enumerate(eps_vals):
         if idx % ratio == 0:
             print(f"{(idx / len(eps_vals)) * 100:.1f}% done")
 
-        f, T = update_eps_dependent(V, eps_c, eps, f_expr, T_expr)
+        T = update_eps_dependent(V, eps_c, eps, T_expr)
         Pi_u_ex = Pi(lambda x: u_ex_incl(x, eps), V)
 
         uh, cond = crt_form_dirKacz_possLin_sqreMemSqre(
             mesh, mt,
-            f=f, g=Pi_u_ex, T=T,
-            p=p, sgma=sgma,
+            f=f_ufl, g=Pi_u_ex, T=T,
+            p=p, sgma=sgma, qdeg=QDEG,
             condInfo=True
         )
         conds.append(cond)
-        err_fun = Function(V); err_fun.x.array[:] = uh.x.array - Pi_u_ex.x.array
-        lmaxerrs.append(norm_fun_Lp(err_fun, mesh, 100, dx=dx_far))
-        l2errs.append(norm_fun_L2(err_fun, mesh, dx=dx_far))
+        # error against u_ex at quadrature points (inside cells), no layers cut
+        err = uh - u_ex_ufl_incl(x, eps_c)
+        lmaxerrs.append(norm_fun_Lmax_pts(err, mesh))
+        l2errs.append(norm_fun_L2(err, mesh, dx=dxq))
 
-    return eps_vals, l2errs, lmaxerrs, laerrs, uh, err_fun, conds
+    return eps_vals, l2errs, lmaxerrs, laerrs, uh, err, conds
 
 
 if __name__ == "__main__":
@@ -168,6 +165,6 @@ if __name__ == "__main__":
     eps_vals, l2errs, lmaxerrs, laerrs, uh, err, conds = conv_eps_memSqre(
         p, n, eps_min, eps_max, log_scle=True, n_points=10
     )
-    plt_sclr_log(eps_vals[1:], l2errs[1:], title='L2 norm of Pi u - u_h', xlabel="epsilon coefficient", ylabel="||-||_L2")
-    plt_sclr_log(eps_vals[1:], lmaxerrs[1:], title='Lmax norm of Pi u - u_h', xlabel="epsilon coefficient", ylabel="||-||_Lmax")
+    plt_sclr_log(eps_vals, l2errs, title='L2 norm of u_h - u', xlabel="epsilon coefficient", ylabel="||-||_L2")
+    plt_sclr_log(eps_vals, lmaxerrs, title='Lmax norm of u_h - u', xlabel="epsilon coefficient", ylabel="||-||_Lmax")
     print(f"epsilons : {eps_vals}, conds : {conds}")
