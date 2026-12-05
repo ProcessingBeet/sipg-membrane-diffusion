@@ -86,7 +86,7 @@ def build_static_incl(n, p):
     kpa = Function(V)
     kpa.interpolate(kpa_fun)
 
-    eps_c = Constant(mesh, PETSc.ScalarType(1.0))  # wartosc placeholder, podmieniana w petli
+    eps_c = Constant(mesh, PETSc.ScalarType(1.0))  # placeholder value, replaced in the loop
 
     f_ufl = f_ufl_pieces_incl(x, kpa_fun(x), eps_c)
     f_expr = Expression(f_ufl, V.element.interpolation_points)
@@ -98,7 +98,7 @@ def build_static_incl(n, p):
 
 
 def update_eps_dependent(V, eps_c, eps, f_expr, T_expr):
-    """Tanie: tylko podmiana wartosci Constant + interpolacja (bez rekompilacji)."""
+    """Cheap: only replaces the Constant value + interpolation (no recompilation)."""
     eps_c.value = eps
 
     f = Function(V)
@@ -113,10 +113,10 @@ def update_eps_dependent(V, eps_c, eps, f_expr, T_expr):
 def make_eps_range(eps_min, eps_max, n_points=25, log_scle=False):
     """
     Zwraca posortowana rosnaco tablice wartosci eps w [eps_min, eps_max].
-    log_scle=True -> rownomiernie na skali logarytmicznej (dobre gdy
-    eps_min/eps_max roznia sie o rzedy wielkosci), inaczej liniowo.
+    log_scle=True -> evenly on a logarithmic scale (good when
+    eps_min/eps_max differ by orders of magnitude), otherwise linearly.
     """
-    assert eps_min > 0 and eps_max > eps_min, "wymagane 0 < eps_min < eps_max"
+    assert eps_min > 0 and eps_max > eps_min, "required 0 < eps_min < eps_max"
     if log_scle:
         eps_vals = np.logspace(np.log10(eps_min), np.log10(eps_max), num=n_points)
     else:
@@ -124,7 +124,7 @@ def make_eps_range(eps_min, eps_max, n_points=25, log_scle=False):
     return eps_vals
 
 
-def test9(p, n, eps_min, eps_max, log_scle=False, n_points=25):
+def conv_eps_memSqre(p, n, eps_min, eps_max, log_scle=False, n_points=25):
     lmaxerrs = []; l2errs = []; laerrs = []; conds = []
 
     eps_vals = make_eps_range(eps_min, eps_max, n_points=n_points, log_scle=log_scle)
@@ -165,9 +165,9 @@ if __name__ == "__main__":
     n = 100
     eps_min = 1e-7
     eps_max = 1e20
-    eps_vals, l2errs, lmaxerrs, laerrs, uh, err, conds = test9(
+    eps_vals, l2errs, lmaxerrs, laerrs, uh, err, conds = conv_eps_memSqre(
         p, n, eps_min, eps_max, log_scle=True, n_points=10
     )
-    plt_sclr_log(eps_vals[1:], l2errs[1:], title='Norma L2 funkcji Pi u - u_h', xlabel="Wspolczynnik epsilon", ylabel="||-||_L2")
-    plt_sclr_log(eps_vals[1:], lmaxerrs[1:], title='Norma Lmax funkcji Pi u - u_h', xlabel="Wspolczynnik epsilon", ylabel="||-||_Lmax")
+    plt_sclr_log(eps_vals[1:], l2errs[1:], title='L2 norm of Pi u - u_h', xlabel="epsilon coefficient", ylabel="||-||_L2")
+    plt_sclr_log(eps_vals[1:], lmaxerrs[1:], title='Lmax norm of Pi u - u_h', xlabel="epsilon coefficient", ylabel="||-||_Lmax")
     print(f"epsilons : {eps_vals}, conds : {conds}")

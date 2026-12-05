@@ -64,8 +64,8 @@ def f_ufl_pieces_incl(x, kpa_expr):
 def set_domain_and_functions_incl(h_inv, p):
     mesh = crt_msh_sqre(h_inv, h_inv)
     V = functionspace(mesh, ("DG", p))
-    mt = tag_msh_sqre_incl(mesh)          # <-- jedyna realna zmiana
-    bcs = bcs_msh_sqre(V)                 # bez zmian
+    mt = tag_msh_sqre_incl(mesh)          # <-- the only real change
+    bcs = bcs_msh_sqre(V)                 # unchanged
     x = SpatialCoordinate(mesh)
 
     f = Function(V)

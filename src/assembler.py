@@ -9,6 +9,7 @@ from ufl import (
     TrialFunction, TestFunction, FacetNormal, CellDiameter,
     inner, grad, avg, jump, dx, Measure, div
 )
+from ufl.core.expr import Expr
 
 from src.formDiscretizations import *
 from src.topology import bcs_msh_sqre
@@ -62,7 +63,7 @@ def crt_form_dirKacz_possLin_sqreMemSqre(
     # 2. 
         f, g = None, T = None, 
     # 3. 
-        sgma = 10.0, p = 1,
+        sgma = 10.0, p = 1, qdeg = None,
     # 4.
         petsc_opt={
                 "ksp_type": "preonly",
@@ -76,8 +77,8 @@ def crt_form_dirKacz_possLin_sqreMemSqre(
     """
     Builds and solves DG for:
 
-        -∇·(∇u) = f  na Ω
-        u = g           na ∂Ω
+        -∇·(∇u) = f  in Ω
+        u = g           on ∂Ω
 
     ----------
     mesh - mesh
@@ -85,8 +86,9 @@ def crt_form_dirKacz_possLin_sqreMemSqre(
         2 for inner facets, not the membrane. 1, for the membrane
     bcs - dirchletbcs
         dirchlets boundary conditions
-    f - callable | Function(V*)
-        flux function
+    f - callable | Function(V*) | ufl expression
+        flux function; callable and Function are interpolated to V (Pi),
+        ufl expression is integrated directly with quadrature of degree qdeg
     g - callable | Function(V*) | None
     dirichlet boundary condition, None yields 0 dirichlet condition.
     T - callable | Function(V*) | float
@@ -97,6 +99,8 @@ def crt_form_dirKacz_possLin_sqreMemSqre(
         options for linear solver
     p - int
         degree of polynomials in DG space
+    qdeg - int | None
+        quadrature degree for f term; None lets UFL estimate it
     verbalize - bool
         printing additional informations
 
@@ -122,12 +126,12 @@ def crt_form_dirKacz_possLin_sqreMemSqre(
     #1.ToDo underneath
     bcs = bcs_msh_sqre(V)
 
-    # function handling
-    Pi_f = Pi(f, V)
+    # function handling, ufl expression of f is not interpolated, but integrated in form
+    Pi_f = f if (isinstance(f, Expr) and not isinstance(f, Function)) else Pi(f, V)
         
     # form definition, search disctretizations.py for further definitions
     a = form_sipgKacz_poss(u, v, dS(2), dS(1), h, n, sgma, T)
-    L = lhs_sipgKacz_poss(v, dS(2), dS(1), h, n, Pi_f, T, g, sgma)
+    L = lhs_sipgKacz_poss(v, dS(2), dS(1), h, n, Pi_f, T, g, sgma, qdeg)
 
     problem = LinearProblem(
         a, L, bcs=bcs,
@@ -170,7 +174,7 @@ def crt_form_dirKacz_possLin_sqreMemSqre_v2(
     # 2.
     f, g = None, T = None,
     # 3.
-    sgma = 100.0, gma = 500.0, p = 1,
+    sgma = 100.0, gma = 500.0, p = 1, qdeg = None,
     # 4.
     petsc_opt = {
         "ksp_type": "cg",
@@ -182,14 +186,15 @@ def crt_form_dirKacz_possLin_sqreMemSqre_v2(
     ):
     """
     Builds and solves DG for:
-        -Δu = f  na Ω
-        u = g               na ∂Ω    (narzucone słabo, metoda Nitschego)
+        -Δu = f  in Ω
+        u = g               on ∂Ω    (imposed weakly, Nitsche method)
     ----------
     mesh - mesh
     mt - meshtags
         1 for the membrane, 2 for interior facets, 3 for the exterior boundary
-    f - callable | Function(V*)
-        source term
+    f - callable | Function(V*) | ufl expression
+        source term; callable and Function are interpolated to V (Pi),
+        ufl expression is integrated directly with quadrature of degree qdeg
     g - callable | Function(V*) | None
         Dirichlet boundary data; None yields homogeneous condition
     T - callable | Function(V*) | float
@@ -202,6 +207,8 @@ def crt_form_dirKacz_possLin_sqreMemSqre_v2(
         options for linear solver
     p - int
         degree of polynomials in DG space
+    qdeg - int | None
+        quadrature degree for f term; None lets UFL estimate it
     verbalize - bool
         printing additional informations
     returns solution uh
@@ -215,13 +222,13 @@ def crt_form_dirKacz_possLin_sqreMemSqre_v2(
     n = FacetNormal(mesh)
     h = CellDiameter(mesh)
 
-    # function handling
-    Pi_f = Pi(f, V)
+    # function handling, ufl expression of f is not interpolated, but integrated in form
+    Pi_f = f if (isinstance(f, Expr) and not isinstance(f, Function)) else Pi(f, V)
     Pi_g = Pi(g, V) if g is not None else None
 
     # form definition, search disctretizations.py for further definitions
     a = form_sipgKacz_poss_Nitche(u, v, dS(2), dS(1), ds, h, n, sgma, gma, T)
-    L = lhs_sipgKacz_poss_Nitche(v, ds, h, n, Pi_f, Pi_g, gma)
+    L = lhs_sipgKacz_poss_Nitche(v, ds, h, n, Pi_f, Pi_g, gma, qdeg)
 
     problem = LinearProblem(
         a, L,

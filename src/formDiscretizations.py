@@ -138,7 +138,7 @@ def lhs_sipgKacz_poss(
     #3. 
         f, T, g,
     #4. 
-        sigma
+        sigma, qdeg=None
     ):
     """
     Linear form L(v) for form_sipgKacz_poss() function.
@@ -151,10 +151,12 @@ def lhs_sipgKacz_poss(
     g         - Neumann / Robin boundary data; if None, only volume term
     ds_ext    - exterior boundary measure (required when g is not None)
     sigma, h, n - needed for SIPG boundary flux when g is Dirichlet lift
+    qdeg      - quadrature degree for f term; None lets UFL estimate it
 
     returns L
     """
-    L = inner(f, v) * dx
+    dx_f = dx if qdeg is None else dx(metadata={"quadrature_degree": qdeg})
+    L = inner(f, v) * dx_f
 
     if g is not None:
         L -= form_sipgKacz_poss(g, v, dS_int, dS_mem, h, n, sigma, T)
@@ -169,7 +171,7 @@ def lhs_sipgKacz_poss_Nitche(
     # 3.
     f, g,
     # 4.
-    gamma,
+    gamma, qdeg=None,
     ):
     """
     Linear form L(v) for form_sipgKacz_poss(), with weak (Nitsche)
@@ -183,9 +185,11 @@ def lhs_sipgKacz_poss_Nitche(
     f         - source term (volume)
     g         - Dirichlet data on exterior boundary; None -> homogeneous
     gamma     - Nitsche penalty parameter (must match a())
+    qdeg      - quadrature degree for f term; None lets UFL estimate it
     returns L
     """
-    L = inner(f, v) * dx
+    dx_f = dx if qdeg is None else dx(metadata={"quadrature_degree": qdeg})
+    L = inner(f, v) * dx_f
 
     if g is not None:
         L += (

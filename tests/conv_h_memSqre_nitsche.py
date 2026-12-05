@@ -64,8 +64,8 @@ def f_ufl_pieces_incl(x, kpa_expr):
 def set_domain_and_functions_incl(h_inv, p):
     mesh = crt_msh_sqre(h_inv, h_inv)
     V = functionspace(mesh, ("DG", p))
-    mt = tag_msh_sqre_incl(mesh)          # <-- jedyna realna zmiana
-    bcs = bcs_msh_sqre(V)                 # bez zmian
+    mt = tag_msh_sqre_incl(mesh)          # <-- the only real change
+    bcs = bcs_msh_sqre(V)                 # unchanged
     x = SpatialCoordinate(mesh)
 
     f = Function(V)
@@ -82,12 +82,12 @@ def set_domain_and_functions_incl(h_inv, p):
     return mesh, V, mt, f, kpa, T
 
 
-def test8(p, n_max, log_scle=False):
-    lmaxerrs = []; h_invs = []; l2errs = []; laerrs = []; conds = []
+def conv_h_memSqre_nitsche(p, n_max, log_scle=False):
+    lmaxerrs = []; h_invs = []; l2errs = []; laerrs = []
 
-    # WAŻNE: h_inv musi być podzielne przez 4, żeby siatka miała
-    # wierzchołki dokładnie na x,y = 0.25 i 0.75 (inaczej tagowanie
-    # nie znajdzie facetów interfejsu i test zwyczajnie nie zadziała).
+    # IMPORTANT: h_inv must be divisible by 4, so that the mesh has
+    # vertices exactly at x,y = 0.25 and 0.75 (otherwise tagging
+    # will not find the interface facets and the test simply won't work).
     if log_scle:
         ln_n_max = int(np.floor(np.log(n_max)))
         raw = np.unique(np.floor(np.exp(np.arange(0, ln_n_max + 1))).astype(int) + 2)
@@ -105,23 +105,23 @@ def test8(p, n_max, log_scle=False):
         mesh, V, mt, f, kpa, T = set_domain_and_functions_incl(h_inv, p)
         Pi_u_ex = Pi(u_ex_incl, V)
 
-        uh, cond = crt_form_dirKacz_possLin_sqreMemSqre(
+        uh= crt_form_dirKacz_possLin_sqreMemSqre_v2(
             mesh, mt,
             f=f, g=Pi_u_ex, T=T,
-            p=p, sgma=sgma,
-            condInfo = True
+            p=p, sgma=sgma
         )
-        conds.append(cond)
         err_fun = Function(V); err_fun.x.array[:] = uh.x.array - Pi_u_ex.x.array
+        plt_fun_3d(err_fun)
         dx_far, _ = trim_meas_mt_lay(mesh, mt, 1, 2)
         lmaxerrs.append(norm_fun_Lp(err_fun, mesh, 100, dx=dx_far))
         l2errs.append(norm_fun_L2(err_fun, mesh, dx=dx_far))
 
-    return h_invs, l2errs, lmaxerrs, laerrs, uh, err_fun, conds
+    return h_invs, l2errs, lmaxerrs, laerrs, uh, err_fun
 
 
 if __name__ == "__main__":
     p = 1; n_max = 200
-    h_invs, l2errs, lmaxerrs, laerrs, uh, err, conds = test8(p, n_max, log_scle=True)
-    plt_sclr_log(h_invs[1:], l2errs[1:], title='Norma L2 funkcji Pi u - u_h', xlabel="h^-1", ylabel="||-||_L2"); plt_sclr_log(h_invs[1:], lmaxerrs[1:], title='Norma L2 funkcji Pi u - u_h', xlabel="h^-1", ylabel="||-||_L2")
-    print(f"h_invs : {h_invs}, l2errs : {l2errs}")
+    h_invs, l2errs, lmaxerrs, laerrs, uh, err = conv_h_memSqre_nitsche(p, n_max, log_scle=True)
+    plt_sclr_log(h_invs[1:], l2errs[1:], title='L2 norm of Pi u - u_h', xlabel="h^-1", ylabel="||-||_L2"); plt_sclr_log(h_invs[1:], lmaxerrs[1:], title='Lmax norm of Pi u - u_h', xlabel="h^-1", ylabel="||-||_L2")
+    l2errs = np.array(l2errs)
+    print(f"h_invs : {h_invs}, {np.log(l2errs[1:] / l2errs[:-1])}")
