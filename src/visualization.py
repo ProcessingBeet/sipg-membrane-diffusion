@@ -186,5 +186,6 @@ def plt_fcts_byTag(mesh, mt):
     grid.cell_data["tag"] = tags
 
     plotter = pv.Plotter()
-    plotter.add_mesh(grid, scalars="tag", show_edges=True, cmap="viridis")
+    plotter.add_mesh(grid, scalars="tag", show_edges=True, cmap="viridis", categories=True)
+    plotter.view_xy()
     plotter.show()

@@ -125,7 +125,7 @@ if __name__ == "__main__":
                     title="cond(A), eps = 1 (T = 0.5)", xlabel="h^-1", ylabel="cond", tempo=2)
 
     # eps > 1e8: lmin ~ T h^2 drops to round-off level of A, estimate is meaningless
-    eps_vals = np.logspace(-7, 8, 6)
+    eps_vals = np.logspace(-7, 8, 16)
     print("Nitsche, h = 1/32"); conds_eps = cond_eps_memSqre(p, 32, eps_vals, gma=gma)
     plt_sclr_logCmp(eps_vals, [conds_eps], ["Nitsche"],
                     title="cond(A), h = 1/32", xlabel="eps", ylabel="cond")
