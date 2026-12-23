@@ -9,8 +9,9 @@ from src.topology import *
 from src.visualization import *
 
 # Condition number of the system matrix A (no solve, f and g play no role).
-# Expected: cond ~ h^-2 (as for plain SIPG), cond ~ 1/T for small T
-# (inclusion nearly floating, lmin ~ T h^2), cond ~ T/h for large T (lmax ~ T h).
+# Membrane: T = 1/eps_12 = 0.5/eps (eps_12 = 2 eps, as for u*_eps in the thesis).
+# Expected: cond ~ h^-2 (as for plain SIPG), cond ~ 1/T ~ eps for large eps
+# (inclusion nearly floating, lmin ~ T h^2), cond ~ T/h for small eps (lmax ~ T h).
 # Run serially: getValuesCSR returns only the local part of A.
 
 
@@ -100,14 +101,14 @@ def cond_h_memSqre(p, h_invs, T_val=0.5, gma=None):
     return h_invs, np.array(conds)
 
 
-def cond_T_memSqre(p, h_inv, T_vals, gma=None):
+def cond_eps_memSqre(p, h_inv, eps_vals, gma=None):
     sgma = 20 * p**2; conds = []
 
-    for T_val in T_vals:
-        mesh, mt, T = set_domain_incl(h_inv, T_val, p)
+    for eps in eps_vals:
+        mesh, mt, T = set_domain_incl(h_inv, 0.5 / eps, p)
         A = asm_mat_memSqre(mesh, mt, T, sgma, gma, p)
         lmin, lmax, cond, asym = est_cond_mat(A)
-        print(f"T {T_val:.1e} : lmin {lmin:.3e}, lmax {lmax:.3e}, cond {cond:.3e}")
+        print(f"eps {eps:.1e} (T {0.5/eps:.1e}) : lmin {lmin:.3e}, lmax {lmax:.3e}, cond {cond:.3e}")
         conds.append(cond)
 
     return np.array(conds)
@@ -121,9 +122,10 @@ if __name__ == "__main__":
     print("Nitsche");   h_invs, conds_n = cond_h_memSqre(p, h_invs, gma=gma)
     print(f"rates (expected 2) strong BC : {rate(conds_s, h_invs)}, Nitsche : {rate(conds_n, h_invs)}")
     plt_sclr_logCmp(h_invs, [conds_s, conds_n], ["strong BC", "Nitsche"],
-                    title="cond(A), T = 0.5", xlabel="h^-1", ylabel="cond", tempo=2)
+                    title="cond(A), eps = 1 (T = 0.5)", xlabel="h^-1", ylabel="cond", tempo=2)
 
-    T_vals = np.logspace(-4, 4, 9)
-    print("strong BC, h = 1/32"); conds_T = cond_T_memSqre(p, 32, T_vals)
-    plt_sclr_logCmp(T_vals, [conds_T], ["strong BC"],
-                    title="cond(A), h = 1/32", xlabel="T", ylabel="cond")
+    # eps > 1e8: lmin ~ T h^2 drops to round-off level of A, estimate is meaningless
+    eps_vals = np.logspace(-7, 8, 6)
+    print("Nitsche, h = 1/32"); conds_eps = cond_eps_memSqre(p, 32, eps_vals, gma=gma)
+    plt_sclr_logCmp(eps_vals, [conds_eps], ["Nitsche"],
+                    title="cond(A), h = 1/32", xlabel="eps", ylabel="cond")

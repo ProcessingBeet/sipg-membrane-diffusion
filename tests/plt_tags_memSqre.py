@@ -13,7 +13,7 @@ def set_domain_and_functions(h_inv, p):
     return mesh, V, mt
 
 if __name__ == '__main__':
-    p = 1; n_max = 10
-    for i in range(2,n_max):
-        mesh, V, mt  = set_domain_and_functions(10*i, p)
-        plt_fcts_byTag(mesh, mt)
+    # h_inv % 4 == 0, otherwise there are no mesh vertices at 0.25, 0.75 and tagging misses the membrane
+    p = 1; h_inv = 16
+    mesh, V, mt = set_domain_and_functions(h_inv, p)
+    plt_fcts_byTag(mesh, mt)
