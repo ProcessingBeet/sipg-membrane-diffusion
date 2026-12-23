@@ -16,4 +16,4 @@ if __name__ == '__main__':
     # h_inv % 4 == 0, otherwise there are no mesh vertices at 0.25, 0.75 and tagging misses the membrane
     p = 1; h_inv = 16
     mesh, V, mt = set_domain_and_functions(h_inv, p)
-    plt_fcts_byTag(mesh, mt)
+    plt_fcts_byTag(mesh, mt, fname="plt_tags_memSqre.png")

@@ -11,17 +11,18 @@ from src.topology import *
 from src.visualization import *
 from src.postprocess import *
 
-# Convergence in ||.||_sipg and ||.||_* (thesis, Def. 8, 9; h_e = facet length, eta = sigma = gamma,
-# Nitsche), Theorem 2: ||u - u_h||_* <= C (1 + h/eps)^{1/2} h^p |u|_{H^{p+1}}.
-# Core: eps = 1, p = 1, 2. Optional (RUN_EPS): eps = 1, 1e-2, 1e-4 and C_eff = ||e||_* / h^p against h/eps.
+# Convergence in ||.||_sipg and ||.||_* (thesis, Def. 8, 9; Nitsche),
+# Theorem 2: ||u - u_h||_* <= C (1 + h/eps_min)^{1/2} h^p |u|_{H^{p+1}}.
+# Core: eps = 1, p = 1, 2. Optional (RUN_EPS): eps = 1, 1e-2, 1e-4 and C_eff = ||e||_* / h^p against h/eps_min.
 #
-# Exact solution (u*_eps of the thesis, written with the permeability eps_e = eps directly):
-#     u = (x-0.5)^2 + (y-0.5)^2 + bump + 0.5 eps 1_{Omega_0},   T = 1/eps.
-# The jump is a DG0 function, so u('+'), u('-') on the membrane are taken from the correct side.
+# Exact solution u*_eps (4.2): u* = (x-0.5)^2 + (y-0.5)^2 + bump + eps 1_{Omega_0},   eps_e = eps_min = 2 eps.
+# The jump is a DG0 function, so u*('+'), u*('-') on the membrane are taken from the correct side.
 # h = sqrt(2) / h_inv = max cell diameter (as in the thesis).
+# Results: asst/conv_h_memSqre_normSipg_p{1,2}.png, asst/conv_h_memSqre_normSipg_data.txt,
+#          with RUN_EPS also asst/conv_h_memSqre_normSipg_Ceff_p{1,2}.png
 
 QDEG = 16
-ETA_FAC = 10        # eta = ETA_FAC * p^2
+ETA_FAC = 40        # eta = ETA_FAC * p^2, eta > 4 C_T for p = 1, 2
 RUN_EPS = False
 LU = {"ksp_type": "preonly", "pc_type": "lu", "pc_factor_mat_solver_type": "mumps"}
 
@@ -55,9 +56,9 @@ def slv_memSqre_normSipg(h_inv, p, eps, eta):
     V = functionspace(mesh, ("DG", p)); V0 = functionspace(mesh, ("DG", 0))
     x = SpatialCoordinate(mesh)
 
-    T = Function(V0); T.x.array[:] = 1.0 / eps
-    jmp = Function(V0); jmp.interpolate(lambda x: np.where(inside_incl_np(x), 0.0, 0.5 * eps))  # cell midpoints
-    u_ex = u_smth_ufl(x) + jmp
+    eps_e = Function(V0); eps_e.x.array[:] = 2 * eps
+    jmp = Function(V0); jmp.interpolate(lambda x: np.where(inside_incl_np(x), 0.0, eps))  # cell midpoints
+    u_star = u_smth_ufl(x) + jmp
     f = -div(grad(u_smth_ufl(x)))
 
     u, v = TrialFunction(V), TestFunction(V)
@@ -66,15 +67,15 @@ def slv_memSqre_normSipg(h_inv, p, eps, eta):
     dsq = Measure("ds", domain=mesh, metadata={"quadrature_degree": QDEG})
     dxq = Measure("dx", domain=mesh, metadata={"quadrature_degree": QDEG})
 
-    a = form_sipgKacz_poss_Nitche(u, v, dS(2), dS(1), ds, he, n, eta, eta, T)
-    L = lhs_sipgKacz_poss_Nitche(v, dsq, he, n, f, u_ex, eta, qdeg=QDEG)
+    a = form_sipgKacz_poss_Nitche(u, v, dS(2), dS(1), ds, he, n, eta, eps_e)
+    L = lhs_sipgKacz_poss_Nitche(v, dsq, he, n, f, u_star, eta, qdeg=QDEG)
     uh = LinearProblem(a, L, petsc_options=LU, petsc_options_prefix="normSipg").solve()
 
-    e = u_ex - uh
-    res = norm_fun_sipg_cmps(e, mesh, mt, T, eta, qdeg=QDEG)
+    e = u_star - uh
+    res = norm_fun_sipg_cmps(e, mesh, mt, eps_e, eta, qdeg=QDEG)
     res["L2"] = np.sqrt(mesh.comm.allreduce(assemble_scalar(form(e**2 * dxq)), op=MPI.SUM))
 
-    r = assemble_vector(form(set_form_qdeg(form_sipgKacz_poss_Nitche(u_ex, v, dS(2), dS(1), ds, he, n, eta, eta, T) - L, QDEG))).array
+    r = assemble_vector(form(set_form_qdeg(form_sipgKacz_poss_Nitche(u_star, v, dS(2), dS(1), ds, he, n, eta, eps_e) - L, QDEG))).array
     F = assemble_vector(form(set_form_qdeg(L, QDEG))).array
     res["res"] = np.abs(r).max() / np.abs(F).max()
 
@@ -92,32 +93,40 @@ def conv_h_memSqre_normSipg(p, h_invs, eps, eta):
     rows = [slv_memSqre_normSipg(h_inv, p, eps, eta) for h_inv in h_invs]
     r = {k: np.array([row[k] for row in rows]) for k in ["sipg", "star", "L2", "res"]}
 
-    print(f"\n--- p = {p}, eps = {eps:.0e}, eta = {eta:g} ---")
-    print("h_inv     sipg        star        L2          C_eff       res")
+    lines = [f"\n--- p = {p}, eps = {eps:.0e} (eps_e = {2*eps:.0e}), eta = {eta:g} ---",
+             "h_inv     sipg        star        L2          C_eff       res"]
     for i, h_inv in enumerate(h_invs):
-        print(f"{h_inv:5d}  {r['sipg'][i]:.3e}   {r['star'][i]:.3e}   {r['L2'][i]:.3e}   {r['star'][i]/hs[i]**p:.3e}   {r['res'][i]:.1e}")
+        lines.append(f"{h_inv:5d}  {r['sipg'][i]:.3e}   {r['star'][i]:.3e}   {r['L2'][i]:.3e}   {r['star'][i]/hs[i]**p:.3e}   {r['res'][i]:.1e}")
     for k in ["sipg", "star", "L2"]:
-        print(f"rates {k:4s} : " + " ".join(f"{x:.3f}" for x in rate(r[k], hs)))
+        lines.append(f"rates {k:4s} : " + " ".join(f"{x:.3f}" for x in rate(r[k], hs)))
+    print("\n".join(lines))
 
-    return h_invs, hs, r
+    return h_invs, hs, r, lines
 
 
 if __name__ == "__main__":
     h_invs = {1: [4, 8, 16, 32, 64, 128, 256], 2: [4, 8, 16, 32, 64, 128]}
+    out = []
 
     # core: h- and p-convergence, eps = 1 (expected rates: p in sipg and *, p + 1 in L2 - observation only)
     for p in [1, 2]:
-        h_inv_p, hs, r = conv_h_memSqre_normSipg(p, h_invs[p], 1.0, ETA_FAC * p**2)
-        plt_sclr_logCmp(h_inv_p, [r["star"], r["sipg"], r["L2"]], ["||e||_*", "||e||_sipg", "||e||_L2"],
-                        title=f"p = {p}, eps = 1, eta = {ETA_FAC * p**2}", xlabel="h^-1", ylabel="error", tempo=-p)
+        h_inv_p, hs, r, lines = conv_h_memSqre_normSipg(p, h_invs[p], 1.0, ETA_FAC * p**2); out += lines
+        sav_txt(out, "conv_h_memSqre_normSipg_data.txt")
+        plt_sclr_logCmp(h_inv_p, [r["star"], r["sipg"], r["L2"]],
+                        [r"$\|u^* - u_h\|_*$", r"$\|u^* - u_h\|_{sipg}$", r"$\|u^* - u_h\|_{L^2}$"],
+                        title=rf"$p = {p}$, $\varepsilon = 1$, $\eta = {ETA_FAC * p**2}$", xlabel=r"$h^{-1}$",
+                        ylabel="error", tempo=-p, fname=f"conv_h_memSqre_normSipg_p{p}.png")
 
-    # optional: influence of the membrane term, C_eff against h/eps
+    # optional: influence of the membrane term, C_eff against h/eps_min
     if RUN_EPS:
         for p in [1, 2]:
             plt.figure()
             for eps in [1.0, 1e-2, 1e-4]:
-                h_inv_p, hs, r = conv_h_memSqre_normSipg(p, h_invs[p], eps, ETA_FAC * p**2)
-                plt.loglog(hs / eps, r["star"] / hs**p, marker='o', label=f"eps = {eps:.0e}")
-            plt.xlabel("h / eps"); plt.ylabel("||u - u_h||_* / h^p"); plt.title(f"C_eff, p = {p}, eta = {ETA_FAC * p**2}")
+                h_inv_p, hs, r, lines = conv_h_memSqre_normSipg(p, h_invs[p], eps, ETA_FAC * p**2); out += lines
+                plt.loglog(hs / (2 * eps), r["star"] / hs**p, marker='o', label=rf"$\varepsilon = {eps:g}$")
+            sav_txt(out, "conv_h_memSqre_normSipg_data.txt")
+            plt.xlabel(r"$h / \varepsilon_{min}$"); plt.ylabel(r"$\|u^* - u_h\|_* / h^p$")
+            plt.title(rf"$C_{{eff}}$, $p = {p}$, $\eta = {ETA_FAC * p**2}$")
             plt.legend(); plt.grid(True, which="both", linestyle="--", linewidth=0.5)
+            sav_fig(f"conv_h_memSqre_normSipg_Ceff_p{p}.png")
             plt.show()

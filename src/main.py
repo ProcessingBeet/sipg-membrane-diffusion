@@ -1,4 +1,4 @@
-from dolfinx.fem import Function, functionspace, Expression
+from dolfinx.fem import Function, functionspace
 import numpy as np
 import ufl
 from ufl import SpatialCoordinate, div, grad, conditional
@@ -24,21 +24,11 @@ def u1_ufl(x):
         0.0,
     )
 
-def u_2(x):
+def u_0(x):
     return (x[0]-0.5)**2 + (x[1]-0.5)**2 + 1
 
-def u2_ufl(x):
+def u0_ufl(x):
     return (x[0]-0.5)**2 + (x[1]-0.5)**2 + 1
-
-def T_np(x):
-    return 0.5 + x[0] - x[0]
-
-def T_ufl(x):
-    return 0.5 + x[0] - x[0]
-
-def kpa_fun(x):
-    values = 1 + x[0] - x[0]
-    return values
 
 def inside_incl(x, a=0.25, b=0.75):
     return And(And(ge(x[0], a), le(x[0], b)), And(ge(x[1], a), le(x[1], b)))
@@ -47,16 +37,14 @@ def inside_incl_np(x, a=0.25, b=0.75):
     return (x[0] >= a) & (x[0] <= b) & (x[1] >= a) & (x[1] <= b)
 
 
-def u_ex_incl(x):
-    return np.where(inside_incl_np(x), u_1(x), u_2(x))
+def u_star_incl(x):
+    return np.where(inside_incl_np(x), u_1(x), u_0(x))
 
-def u_ex_ufl_incl(x):
-    return conditional(inside_incl(x), u1_ufl(x), u2_ufl(x))
+def u_star_ufl_incl(x):
+    return conditional(inside_incl(x), u1_ufl(x), u0_ufl(x))
 
-def f_ufl_pieces_incl(x, kpa_expr):
-    f1_ufl = -div(kpa_expr * grad(u1_ufl(x)))
-    f2_ufl = -div(kpa_expr * grad(u2_ufl(x)))
-    return conditional(inside_incl(x), f1_ufl, f2_ufl)
+def f_ufl_pieces_incl(x):
+    return conditional(inside_incl(x), -div(grad(u1_ufl(x))), -div(grad(u0_ufl(x))))
 
 
 def set_domain_and_functions_incl(h_inv, p):
@@ -65,30 +53,24 @@ def set_domain_and_functions_incl(h_inv, p):
     mt = tag_msh_sqre_incl(mesh)
     x = SpatialCoordinate(mesh)
 
-    f = Function(V)
-    kpa = Function(V)
-    kpa.interpolate(kpa_fun)
+    f_ufl = f_ufl_pieces_incl(x)
 
-    f_ufl = f_ufl_pieces_incl(x, kpa_fun(x))
-    f_expr = Expression(f_ufl, V.element.interpolation_points)
-    f.interpolate(f_expr)
+    eps_e = Function(functionspace(mesh, ("DG", 0)))
+    eps_e.x.array[:] = 2.0
 
-    T = Function(V)
-    T.interpolate(T_np)
-
-    return mesh, V, mt, f, kpa, T
+    return mesh, V, mt, f_ufl, eps_e
 
 
 if __name__ == "__main__":
     p = 1; h_inv = 300
-    sgma = 20 * p**2
-    mesh, V, mt, f, kpa, T = set_domain_and_functions_incl(h_inv, p)
-    Pi_u_ex = Pi(u_ex_incl, V)
+    eta = 40 * p**2
+    mesh, V, mt, f, eps_e = set_domain_and_functions_incl(h_inv, p)
+    Pi_u_star = Pi(u_star_incl, V)
 
     uh = crt_form_dirKacz_possLin_sqreMemSqre_v2(
             mesh, mt,
-            f=f, g=Pi_u_ex, T=T,
-            p=p, sgma=sgma, 
+            f=f, g=Pi_u_star, eps_e=eps_e,
+            p=p, eta=eta, qdeg=16,
             petsc_opt = {
                 "ksp_type": "cg",
                 "ksp_rtol": 1e-8,
@@ -100,7 +82,7 @@ if __name__ == "__main__":
                 "ksp_converged_reason": None,
             }
         )
-    err_fun = Function(V); err_fun.x.array[:] = uh.x.array - Pi_u_ex.x.array
+    err_fun = Function(V); err_fun.x.array[:] = uh.x.array - Pi_u_star.x.array
     plt_fun_3d(err_fun)
     dx_far, _ = trim_meas_mt_lay(mesh, mt, 1, 2)
     dx_close, _ = trim_meas_mt_lay(mesh, mt, 1, 1)

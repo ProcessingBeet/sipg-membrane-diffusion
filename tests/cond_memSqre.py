@@ -1,6 +1,6 @@
 from dolfinx.fem import Function, functionspace, form
 from dolfinx.fem.petsc import assemble_matrix
-from ufl import TrialFunction, TestFunction, FacetNormal, CellDiameter, Measure
+from ufl import TrialFunction, TestFunction, FacetNormal, FacetArea, Measure
 from scipy.sparse import csr_matrix
 from scipy.sparse.linalg import eigsh
 import numpy as np
@@ -8,37 +8,40 @@ from src.formDiscretizations import *
 from src.topology import *
 from src.visualization import *
 
-# Condition number of the system matrix A (no solve, f and g play no role).
-# Membrane: T = 1/eps_12 = 0.5/eps (eps_12 = 2 eps, as for u*_eps in the thesis).
-# Expected: cond ~ h^-2 (as for plain SIPG), cond ~ 1/T ~ eps for large eps
-# (inclusion nearly floating, lmin ~ T h^2), cond ~ T/h for small eps (lmax ~ T h).
+# Condition number kappa(A_h) of the system matrix (no solve, f and g play no role).
+# Membrane: eps_e = 2 eps (as for u*_eps), eta = ETA_FAC * p^2 on all non-membrane facets.
+# Expected: kappa ~ h^-2 (as for plain SIPG), kappa ~ eps for large eps
+# (compartment nearly floating, lmin ~ h^2 / eps), kappa ~ 1/(eps h) for small eps (lmax ~ 1/(eps h)).
 # Run serially: getValuesCSR returns only the local part of A.
+# Results: asst/cond_memSqre_fig.png, asst/cond_memSqre_condVsEps.png, asst/cond_memSqre_data.txt
+
+ETA_FAC = 40       # eta = ETA_FAC * p^2, the same as in the convergence tests
 
 
-def set_domain_incl(h_inv, T_val, p):
+def set_domain_incl(h_inv, eps_e_val):
     mesh = crt_msh_sqre(h_inv, h_inv)
     mt = tag_msh_sqre_incl(mesh)
 
-    T = Function(functionspace(mesh, ("DG", p)))
-    T.x.array[:] = T_val
+    eps_e = Function(functionspace(mesh, ("DG", 0)))
+    eps_e.x.array[:] = eps_e_val
 
-    return mesh, mt, T
+    return mesh, mt, eps_e
 
 
-def asm_mat_memSqre(mesh, mt, T, sgma, gma=None, p=1):
+def asm_mat_memSqre(mesh, mt, eps_e, eta, strong=False, p=1):
     """
-    Assembles system matrix of the membrane problem, same forms as in assembler.py.
+    Assembles system matrix A_h of the membrane problem, same forms as in assembler.py.
     ----------
     mesh - mesh
     mt - meshtags
         1 for the membrane, 2 for interior facets
-    T - Function(V*)
-        transmission coefficient
-    sgma - float
-        SIPG penalty parameter for interior facets
-    gma - float | None
-        None: strong Dirichlet BC (as crt_form_dirKacz_possLin_sqreMemSqre),
-        float: Nitsche penalty (as crt_form_dirKacz_possLin_sqreMemSqre_v2)
+    eps_e - Function(V*)
+        membrane permeability
+    eta - float
+        penalty parameter
+    strong - bool
+        True: strong Dirichlet BC (as crt_form_dirKacz_possLin_sqreMemSqre),
+        False: Nitsche (as crt_form_dirKacz_possLin_sqreMemSqre_v2, method of the thesis)
     p - int
         degree of polynomials in DG space
 
@@ -48,14 +51,14 @@ def asm_mat_memSqre(mesh, mt, T, sgma, gma=None, p=1):
     dS = Measure("dS", domain=mesh, subdomain_data=mt)
     u, v = TrialFunction(V), TestFunction(V)
     n = FacetNormal(mesh)
-    h = CellDiameter(mesh)
+    he = FacetArea(mesh)
 
-    if gma is None:
-        a = form_sipgKacz_poss(u, v, dS(2), dS(1), h, n, sgma, T)
+    if strong:
+        a = form_sipgKacz_poss(u, v, dS(2), dS(1), he, n, eta, eps_e)
         A = assemble_matrix(form(a), bcs=bcs_msh_sqre(V))   # bc rows/cols zeroed, 1 on diagonal
     else:
         ds = Measure("ds", domain=mesh)
-        a = form_sipgKacz_poss_Nitche(u, v, dS(2), dS(1), ds, h, n, sgma, gma, T)
+        a = form_sipgKacz_poss_Nitche(u, v, dS(2), dS(1), ds, he, n, eta, eps_e)
         A = assemble_matrix(form(a))
     A.assemble()
 
@@ -86,46 +89,52 @@ def est_cond_mat(A, chk_dense=False):
     return lmin, lmax, abs(lmax / lmin), asym
 
 
-def cond_h_memSqre(p, h_invs, T_val=0.5, gma=None):
+def cond_h_memSqre(p, h_invs, eps=1.0, strong=False):
     h_invs = np.array(h_invs)
     assert np.all(h_invs % 4 == 0)
-    sgma = 20 * p**2; conds = []
+    eta = ETA_FAC * p**2; conds = []; lines = []
 
     for idx, h_inv in enumerate(h_invs):
-        mesh, mt, T = set_domain_incl(h_inv, T_val, p)
-        A = asm_mat_memSqre(mesh, mt, T, sgma, gma, p)
+        mesh, mt, eps_e = set_domain_incl(h_inv, 2 * eps)
+        A = asm_mat_memSqre(mesh, mt, eps_e, eta, strong, p)
         lmin, lmax, cond, asym = est_cond_mat(A, chk_dense=(idx == 0))
-        print(f"h_inv {h_inv:4d}, N {A.shape[0]:7d} : lmin {lmin:.3e}, lmax {lmax:.3e}, cond {cond:.3e}, asym {asym:.1e}")
+        lines.append(f"h_inv {h_inv:4d}, N {A.shape[0]:7d} : lmin {lmin:.3e}, lmax {lmax:.3e}, cond {cond:.3e}, asym {asym:.1e}")
+        print(lines[-1])
         conds.append(cond)
 
-    return h_invs, np.array(conds)
+    return h_invs, np.array(conds), lines
 
 
-def cond_eps_memSqre(p, h_inv, eps_vals, gma=None):
-    sgma = 20 * p**2; conds = []
+def cond_eps_memSqre(p, h_inv, eps_vals, strong=False):
+    eta = ETA_FAC * p**2; conds = []; lines = []
 
     for eps in eps_vals:
-        mesh, mt, T = set_domain_incl(h_inv, 0.5 / eps, p)
-        A = asm_mat_memSqre(mesh, mt, T, sgma, gma, p)
+        mesh, mt, eps_e = set_domain_incl(h_inv, 2 * eps)
+        A = asm_mat_memSqre(mesh, mt, eps_e, eta, strong, p)
         lmin, lmax, cond, asym = est_cond_mat(A)
-        print(f"eps {eps:.1e} (T {0.5/eps:.1e}) : lmin {lmin:.3e}, lmax {lmax:.3e}, cond {cond:.3e}")
+        lines.append(f"eps {eps:.1e} (eps_e {2*eps:.1e}) : lmin {lmin:.3e}, lmax {lmax:.3e}, cond {cond:.3e}")
+        print(lines[-1])
         conds.append(cond)
 
-    return np.array(conds)
+    return np.array(conds), lines
 
 
 if __name__ == "__main__":
-    p = 1; h_invs = [8, 16, 32, 64, 128]; gma = 500.0
+    p = 1; h_invs = [8, 16, 32, 64, 128]
     rate = lambda c, x: np.log(c[1:] / c[:-1]) / np.log(x[1:] / x[:-1])
+    out = [f"p = {p}, eta = {ETA_FAC * p**2}"]
 
-    print("strong BC"); h_invs, conds_s = cond_h_memSqre(p, h_invs)
-    print("Nitsche");   h_invs, conds_n = cond_h_memSqre(p, h_invs, gma=gma)
-    print(f"rates (expected 2) strong BC : {rate(conds_s, h_invs)}, Nitsche : {rate(conds_n, h_invs)}")
+    out.append("strong BC"); print(out[-1]); h_invs, conds_s, lines = cond_h_memSqre(p, h_invs, strong=True); out += lines
+    out.append("Nitsche");   print(out[-1]); h_invs, conds_n, lines = cond_h_memSqre(p, h_invs); out += lines
+    out.append(f"rates (expected 2) strong BC : {rate(conds_s, h_invs)}, Nitsche : {rate(conds_n, h_invs)}"); print(out[-1])
     plt_sclr_logCmp(h_invs, [conds_s, conds_n], ["strong BC", "Nitsche"],
-                    title="cond(A), eps = 1 (T = 0.5)", xlabel="h^-1", ylabel="cond", tempo=2)
+                    title=r"$\kappa(A_h)$, $\varepsilon = 1$", xlabel=r"$h^{-1}$", ylabel=r"$\kappa(A_h)$",
+                    tempo=2, fname="cond_memSqre_fig.png")
 
-    # eps > 1e8: lmin ~ T h^2 drops to round-off level of A, estimate is meaningless
+    # eps > 1e8: lmin ~ h^2 / eps drops to round-off level of A, estimate is meaningless
     eps_vals = np.logspace(-7, 8, 16)
-    print("Nitsche, h = 1/32"); conds_eps = cond_eps_memSqre(p, 32, eps_vals, gma=gma)
+    out.append("Nitsche, h = 1/32"); print(out[-1]); conds_eps, lines = cond_eps_memSqre(p, 32, eps_vals); out += lines
+    sav_txt(out, "cond_memSqre_data.txt")
     plt_sclr_logCmp(eps_vals, [conds_eps], ["Nitsche"],
-                    title="cond(A), h = 1/32", xlabel="eps", ylabel="cond")
+                    title=r"$\kappa(A_h)$, $h^{-1} = 32$", xlabel=r"$\varepsilon$", ylabel=r"$\kappa(A_h)$",
+                    fname="cond_memSqre_condVsEps.png")

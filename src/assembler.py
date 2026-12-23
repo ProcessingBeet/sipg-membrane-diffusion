@@ -5,7 +5,7 @@ from dolfinx.fem import (
 )
 from dolfinx.fem.petsc import LinearProblem
 from ufl import (
-    TrialFunction, TestFunction, FacetNormal, CellDiameter,
+    TrialFunction, TestFunction, FacetNormal, FacetArea,
     Measure
 )
 from ufl.core.expr import Expr
@@ -60,9 +60,9 @@ def crt_form_dirKacz_possLin_sqreMemSqre(
     # 1. 
         mesh, mt,
     # 2. 
-        f, g = None, T = None, 
+        f, g = None, eps_e = None, 
     # 3. 
-        sgma = 10.0, p = 1, qdeg = None,
+        eta = 40.0, p = 1, qdeg = None,
     # 4.
         petsc_opt={
                 "ksp_type": "preonly",
@@ -90,10 +90,10 @@ def crt_form_dirKacz_possLin_sqreMemSqre(
         ufl expression is integrated directly with quadrature of degree qdeg
     g - callable | Function(V*) | None
     dirichlet boundary condition, None yields 0 dirichlet condition.
-    T - callable | Function(V*) | float
-        transmission function
-    sgma - float
-        penalty parameter for inner facets (DG)
+    eps_e - Function(V*)
+        membrane permeability, None treats the membrane as plain SIPG facets
+    eta - float
+        SIPG penalty parameter for interior facets, penalty eta / h_e
     petsc_opt - dict
         options for linear solver
     p - int
@@ -117,7 +117,7 @@ def crt_form_dirKacz_possLin_sqreMemSqre(
 
     u, v = TrialFunction(V), TestFunction(V)
     n = FacetNormal(mesh)
-    h = CellDiameter(mesh)
+    he = FacetArea(mesh)
 
     # bcs have to be here due to fenics functionspace identification 
 
@@ -128,8 +128,8 @@ def crt_form_dirKacz_possLin_sqreMemSqre(
     Pi_f = f if (isinstance(f, Expr) and not isinstance(f, Function)) else Pi(f, V)
         
     # form definition, search disctretizations.py for further definitions
-    a = form_sipgKacz_poss(u, v, dS(2), dS(1), h, n, sgma, T)
-    L = lhs_sipgKacz_poss(v, dS(2), dS(1), h, n, Pi_f, T, g, sgma, qdeg)
+    a = form_sipgKacz_poss(u, v, dS(2), dS(1), he, n, eta, eps_e)
+    L = lhs_sipgKacz_poss(v, dS(2), dS(1), he, n, Pi_f, eps_e, g, eta, qdeg)
 
     problem = LinearProblem(
         a, L, bcs=bcs,
@@ -170,9 +170,9 @@ def crt_form_dirKacz_possLin_sqreMemSqre_v2(
     # 1.
     mesh, mt,
     # 2.
-    f, g = None, T = None,
+    f, g = None, eps_e = None,
     # 3.
-    sgma = 100.0, gma = 500.0, p = 1, qdeg = None,
+    eta = 40.0, p = 1, qdeg = None,
     # 4.
     petsc_opt = {
         "ksp_type": "preonly",
@@ -186,21 +186,20 @@ def crt_form_dirKacz_possLin_sqreMemSqre_v2(
     Builds and solves DG for:
         -Δu = f  in Ω
         u = g               on ∂Ω    (imposed weakly, Nitsche method)
+    i.e. B_sipg(u_h, v) = (f, v) + int_{∂Ω} g (eta h_e^{-1} v - ∇v·n)  for all v in V_h.
     ----------
     mesh - mesh
     mt - meshtags
-        1 for the membrane, 2 for interior facets, 3 for the exterior boundary
+        1 for the membrane (E_i), 2 for other interior facets; exterior facets untagged
     f - callable | Function(V*) | ufl expression
         source term; callable and Function are interpolated to V (Pi),
         ufl expression is integrated directly with quadrature of degree qdeg
     g - callable | Function(V*) | None
         Dirichlet boundary data; None yields homogeneous condition
-    T - callable | Function(V*) | float
-        transmission coefficient
-    sgma - float
-        SIPG penalty parameter for interior facets
-    gma - float
-        Nitsche penalty parameter for exterior boundary
+    eps_e - Function(V*)
+        membrane permeability, None treats the membrane as plain SIPG facets
+    eta - float
+        penalty parameter, eta / h_e on interior facets and on the exterior boundary
     petsc_opt - dict
         options for linear solver
     p - int
@@ -218,15 +217,15 @@ def crt_form_dirKacz_possLin_sqreMemSqre_v2(
     ds = Measure("ds", domain=mesh)
     u, v = TrialFunction(V), TestFunction(V)
     n = FacetNormal(mesh)
-    h = CellDiameter(mesh)
+    he = FacetArea(mesh)
 
     # function handling, ufl expression of f is not interpolated, but integrated in form
     Pi_f = f if (isinstance(f, Expr) and not isinstance(f, Function)) else Pi(f, V)
     Pi_g = Pi(g, V) if g is not None else None
 
     # form definition, search disctretizations.py for further definitions
-    a = form_sipgKacz_poss_Nitche(u, v, dS(2), dS(1), ds, h, n, sgma, gma, T)
-    L = lhs_sipgKacz_poss_Nitche(v, ds, h, n, Pi_f, Pi_g, gma, qdeg)
+    a = form_sipgKacz_poss_Nitche(u, v, dS(2), dS(1), ds, he, n, eta, eps_e)
+    L = lhs_sipgKacz_poss_Nitche(v, ds, he, n, Pi_f, Pi_g, eta, qdeg)
 
     problem = LinearProblem(
         a, L,

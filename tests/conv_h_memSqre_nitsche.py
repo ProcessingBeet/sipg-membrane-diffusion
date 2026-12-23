@@ -8,14 +8,20 @@ from src.visualization import *
 from src.postprocess import *
 from ufl import And, ge, le
 
+# L2 and Lmax error of u_h against u* (eps = 1, eps_e = 2) in h, Nitsche, p = 1.
+# Results: asst/conv_h_memSqre.png, asst/conv_h_memSqre_lmax.png, asst/conv_h_memSqre_data.txt
+
 QDEG = 16          # quadrature degree for f and for the error
+ETA_FAC = 40       # eta = ETA_FAC * p^2, eta > 4 C_T for p = 1, 2 (C_T of Warburton-Hesthaven, coerc_eta_memSqre.est_CT)
+EPS_E = 2.0        # membrane permeability, jump of u* is 1
 
 
 def u_1(x):
+    # u* on Omega_1 (compartment [0.25, 0.75]^2): u + bump
     r2 = (x[0]-0.5)**2 + (x[1]-0.5)**2
     mask = r2 < 0.2**2
     r2[mask] += np.exp(-1.0 / (1.0 - r2[mask] / 0.2**2))
-    
+
     return r2
 
 def u1_ufl(x):
@@ -26,39 +32,29 @@ def u1_ufl(x):
         0.0,
     )
 
-def u_2(x):
+def u_0(x):
+    # u* on Omega_0 (rest of the unit square): u + 1
     return (x[0]-0.5)**2 + (x[1]-0.5)**2 + 1
 
-def u2_ufl(x):
+def u0_ufl(x):
     return (x[0]-0.5)**2 + (x[1]-0.5)**2 + 1
-
-def T_np(x):
-    return 0.5 + x[0] - x[0]
-
-def T_ufl(x):
-    return 0.5 + x[0] - x[0]
-
-def kpa_fun(x):
-    values = 1 + x[0] - x[0]
-    return values
 
 def inside_incl(x, a=0.25, b=0.75):
+    # x in Omega_1
     return And(And(ge(x[0], a), le(x[0], b)), And(ge(x[1], a), le(x[1], b)))
 
 def inside_incl_np(x, a=0.25, b=0.75):
     return (x[0] >= a) & (x[0] <= b) & (x[1] >= a) & (x[1] <= b)
 
 
-def u_ex_incl(x):
-    return np.where(inside_incl_np(x), u_1(x), u_2(x))
+def u_star_incl(x):
+    return np.where(inside_incl_np(x), u_1(x), u_0(x))
 
-def u_ex_ufl_incl(x):
-    return conditional(inside_incl(x), u1_ufl(x), u2_ufl(x))
+def u_star_ufl_incl(x):
+    return conditional(inside_incl(x), u1_ufl(x), u0_ufl(x))
 
-def f_ufl_pieces_incl(x, kpa_expr):
-    f1_ufl = -div(kpa_expr * grad(u1_ufl(x)))
-    f2_ufl = -div(kpa_expr * grad(u2_ufl(x)))
-    return conditional(inside_incl(x), f1_ufl, f2_ufl)
+def f_ufl_pieces_incl(x):
+    return conditional(inside_incl(x), -div(grad(u1_ufl(x))), -div(grad(u0_ufl(x))))
 
 
 def set_domain_and_functions_incl(h_inv, p):
@@ -68,16 +64,16 @@ def set_domain_and_functions_incl(h_inv, p):
     x = SpatialCoordinate(mesh)
 
     # f as UFL expression, integrated by quadrature in the assembler (not interpolated)
-    f_ufl = f_ufl_pieces_incl(x, kpa_fun(x))
+    f_ufl = f_ufl_pieces_incl(x)
 
-    T = Function(V)
-    T.interpolate(T_np)
+    eps_e = Function(functionspace(mesh, ("DG", 0)))
+    eps_e.x.array[:] = EPS_E
 
-    return mesh, V, mt, x, f_ufl, T
+    return mesh, V, mt, x, f_ufl, eps_e
 
 
 def conv_h_memSqre_nitsche(p, h_invs):
-    lmaxerrs = []; l2errs = []; laerrs = []
+    lmaxerrs = []; l2errs = []
 
     # IMPORTANT: h_inv must be divisible by 4, so that the mesh has
     # vertices exactly at x,y = 0.25 and 0.75 (otherwise tagging
@@ -85,35 +81,40 @@ def conv_h_memSqre_nitsche(p, h_invs):
     h_invs = np.array(h_invs)
     assert np.all(h_invs % 4 == 0)
 
-    ratio = max(len(h_invs) // 10, 1); sgma = 20 * p**2
+    ratio = max(len(h_invs) // 10, 1); eta = ETA_FAC * p**2
 
     for idx, h_inv in enumerate(h_invs):
         if idx % ratio == 0:
             print(f"{(idx/len(h_invs))*100:.1f}% done")
 
-        mesh, V, mt, x, f_ufl, T = set_domain_and_functions_incl(h_inv, p)
-        Pi_u_ex = Pi(u_ex_incl, V)
+        mesh, V, mt, x, f_ufl, eps_e = set_domain_and_functions_incl(h_inv, p)
+        Pi_u_star = Pi(u_star_incl, V)
 
-        uh= crt_form_dirKacz_possLin_sqreMemSqre_v2(
+        uh = crt_form_dirKacz_possLin_sqreMemSqre_v2(
             mesh, mt,
-            f=f_ufl, g=Pi_u_ex, T=T,
-            p=p, sgma=sgma, qdeg=QDEG
+            f=f_ufl, g=Pi_u_star, eps_e=eps_e,
+            p=p, eta=eta, qdeg=QDEG
         )
-        # error against u_ex at quadrature points (inside cells), no layers cut
+        # error against u* at quadrature points (inside cells), no layers cut
         dxq = Measure("dx", domain=mesh, metadata={"quadrature_degree": QDEG})
-        err = uh - u_ex_ufl_incl(x)
+        err = uh - u_star_ufl_incl(x)
         lmaxerrs.append(norm_fun_Lmax_pts(err, mesh))
         l2errs.append(norm_fun_L2(err, mesh, dx=dxq))
 
-    return h_invs, l2errs, lmaxerrs, laerrs, uh, err
+    return h_invs, np.array(l2errs), np.array(lmaxerrs), uh, err
 
 
 if __name__ == "__main__":
     p = 1; h_invs = [8, 16, 32, 64, 128]
-    h_invs, l2errs, lmaxerrs, laerrs, uh, err = conv_h_memSqre_nitsche(p, h_invs)
-    plt_sclr_log(h_invs, l2errs, title='L2 norm of u_h - u', xlabel="h^-1", ylabel="||-||_L2"); plt_sclr_log(h_invs, lmaxerrs, title='Lmax norm of u_h - u', xlabel="h^-1", ylabel="||-||_Lmax")
+    h_invs, l2errs, lmaxerrs, uh, err = conv_h_memSqre_nitsche(p, h_invs)
     rate = lambda e: np.log(e[:-1] / e[1:]) / np.log(h_invs[1:] / h_invs[:-1])
-    l2errs = np.array(l2errs); lmaxerrs = np.array(lmaxerrs)
-    print(f"h_invs   : {h_invs}")
-    print(f"l2errs   : {l2errs}, rates : {rate(l2errs)}")
-    print(f"lmaxerrs : {lmaxerrs}, rates : {rate(lmaxerrs)}")
+    lines = [f"p = {p}, eta = {ETA_FAC * p**2}, eps_e = {EPS_E}, QDEG = {QDEG}",
+             f"h_invs   : {h_invs}",
+             f"l2errs   : {l2errs}, rates : {rate(l2errs)}",
+             f"lmaxerrs : {lmaxerrs}, rates : {rate(lmaxerrs)}"]
+    print("\n".join(lines)); sav_txt(lines, "conv_h_memSqre_data.txt")
+
+    plt_sclr_logCmp(h_invs, [l2errs], [r"$\|u^* - u_h\|_{L^2}$"], title=rf"$L^2$ error, $p = {p}$",
+                    xlabel=r"$h^{-1}$", ylabel="error", tempo=-(p + 1), fname="conv_h_memSqre.png")
+    plt_sclr_log(h_invs, lmaxerrs, title=rf"$L^\infty$ error, $p = {p}$", xlabel=r"$h^{-1}$",
+                 ylabel=r"$\|u^* - u_h\|_{L^\infty}$", fname="conv_h_memSqre_lmax.png")

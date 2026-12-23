@@ -93,21 +93,21 @@ def norm_fun_Lp(uh, mesh, p=2, dx=None):
     return np.power(errp, 1 / p)
 
 
-def crt_form_normSipg_cmps(u, v, mesh, mt, T, eta, qdeg=None):
+def crt_form_normSipg_cmps(u, v, mesh, mt, eps_e, eta, qdeg=None):
     """
     Components of ||.||_sipg and ||.||_* (thesis, Def. 8 and 9) as ufl forms, h_e = facet length.
     For u = v = e gives squares of the components, for trial / test functions gives matrices.
 
         ||e||_sipg^2 = grad + jmp + mem,   ||e||_*^2 = ||e||_sipg^2 + avg,
-        B_sipg(e, e) = ||e||_sipg^2 + cons   (eta = sigma = gamma in the forms)
+        B_sipg(e, e) = ||e||_sipg^2 + cons
 
     ----------
     u, v - functions, ufl expressions or trial / test functions
     mesh - mesh
     mt - meshtags
         1 for the membrane (E_i), 2 for other interior facets; exterior facets untagged
-    T - Function(V*)
-        transmission coefficient, T = 1 / eps_e
+    eps_e - Function(V*)
+        membrane permeability
     eta - float
         penalty parameter (eta = 1 gives the penalty part alone)
     qdeg - int | None
@@ -127,7 +127,7 @@ def crt_form_normSipg_cmps(u, v, mesh, mt, T, eta, qdeg=None):
         # penalty on E_h without membrane, exterior facets included ([v] = v n there)
         "jmp": eta / avg(he) * inner(jump(u, n), jump(v, n)) * dS(2) + eta / he * u * v * ds,
         # membrane
-        "mem": T('+') * inner(jump(u, n), jump(v, n)) * dS(1),
+        "mem": (1.0 / eps_e('+')) * inner(jump(u, n), jump(v, n)) * dS(1),
         # traces of gradient, only in ||.||_* ({grad v} = grad v on exterior facets)
         "avg": avg(he) * inner(avg(grad(u)), avg(grad(v))) * dS(2) + he * inner(grad(u), grad(v)) * ds,
         # consistency terms of B_sipg
@@ -135,18 +135,18 @@ def crt_form_normSipg_cmps(u, v, mesh, mt, T, eta, qdeg=None):
                 - (u * inner(grad(v), n) + v * inner(grad(u), n)) * ds,
     }
 
-def norm_fun_sipg_cmps(e, mesh, mt, T, eta, qdeg=None):
+def norm_fun_sipg_cmps(e, mesh, mt, eps_e, eta, qdeg=None):
     """
     ||e||_sipg, ||e||_* and sqrt(B_sipg(e, e)) with squares of every component.
 
     ----------
-    e - function or ufl expression (e.g. u_ex - uh)
-    mesh, mt, T, eta, qdeg - as in crt_form_normSipg_cmps
+    e - function or ufl expression (e.g. u_star - uh)
+    mesh, mt, eps_e, eta, qdeg - as in crt_form_normSipg_cmps
 
     returns dict: squares of components (grad, jmp, mem, avg, cons) and norms sipg, star, B
         B is nan when B_sipg(e, e) < 0 (possible for e outside V_h or eta below threshold)
     """
-    frms = crt_form_normSipg_cmps(e, e, mesh, mt, T, eta, qdeg)
+    frms = crt_form_normSipg_cmps(e, e, mesh, mt, eps_e, eta, qdeg)
     res = {k: mesh.comm.allreduce(assemble_scalar(form(F)), op=MPI.SUM) for k, F in frms.items()}
     sipg2 = res["grad"] + res["jmp"] + res["mem"]
     res["sipg"] = np.sqrt(sipg2)

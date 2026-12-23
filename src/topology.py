@@ -96,10 +96,10 @@ def tag_msh_sqre_mdle(mesh):
 
 def tag_msh_sqre_incl(mesh, a=0.25, b=0.75):
     """
-    Tags facets of mesh:
-      0 - exterior (∂Ω)
-      1 - inner interface (boundary of inner square [a,b]^2), interior
-      2 - other
+    Tags facets of mesh (Omega_1 = [a,b]^2 compartment, Omega_0 the rest):
+      1 - membrane Gamma_i = ∂Omega_1, facets E_i
+      2 - other interior facets, E_h^0 - E_i
+      exterior facets (∂Ω) are left untagged, use ds without subdomain_data
     Requires a, b to fall exactly on mesh gridlines (e.g. h_inv % 4 == 0
     for a=0.25, b=0.75) or facets on the interface will be missed.
     """

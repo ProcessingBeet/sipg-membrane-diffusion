@@ -10,10 +10,13 @@ Naming: [action]_[obj]_[var]
 
 actions:
     plt - plot;
+    sav - save to asst/ (fname is a file name only, asst/ is found from this file's location);
 objects:
     fun - function;
     sclr - scalar, usually error;
     fcts - facets;
+    fig - current matplotlib figure;
+    txt - lines of text (tables printed by tests);
 variation:
     3d - warped in 3d;
     diff - plots difference;
@@ -26,6 +29,25 @@ Parameters order:
 1. function 2. implementation parameters
 
 """
+
+ASST = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "asst")
+
+
+def sav_fig(fname):
+    """
+    Saves current matplotlib figure to asst/fname.
+    """
+    os.makedirs(ASST, exist_ok=True)
+    plt.savefig(os.path.join(ASST, fname), dpi=200, bbox_inches="tight")
+
+
+def sav_txt(lines, fname):
+    """
+    Saves lines (list of strings) to asst/fname, one per line.
+    """
+    os.makedirs(ASST, exist_ok=True)
+    with open(os.path.join(ASST, fname), "w") as fl:
+        fl.write("\n".join(lines) + "\n")
 
 def plt_fun_3d(uh, factor=1.0, title=None, path=None):
     """
@@ -93,7 +115,7 @@ def plt_fun_diff(uh1, uh2=None, absl=False, title=None):
     else:
         p.show()
 
-def plt_sclr_log(param, res, title="Convergence", xlabel="h_inv", ylabel="Error", tempo=None):
+def plt_sclr_log(param, res, title="Convergence", xlabel=r"$h^{-1}$", ylabel="Error", tempo=None, fname=None):
     """
     Plots scalar in log-log, usually error.
 
@@ -103,18 +125,25 @@ def plt_sclr_log(param, res, title="Convergence", xlabel="h_inv", ylabel="Error"
         parameter
     res - array-like
         result of tests, usually error.
+    tempo - float | None
+        slope of reference line param**tempo, drawn through the first point of res.
+    fname - string | None
+        if given, figure is saved to asst/fname
     """
+    param = np.asarray(param, dtype=float)
     plt.figure()
-    plt.loglog(param, res)
+    plt.loglog(param, res, marker='o')
     if tempo is not None:
-        plt.loglog(param, (res[0]/param[0]) * param**(tempo), marker='o', c='r')
+        plt.loglog(param, res[0] * (param / param[0])**tempo, linestyle='--', c='k')
     plt.xlabel(xlabel)
     plt.ylabel(ylabel)
     plt.title(title)
     plt.grid(True, which="both", linestyle="--", linewidth=0.5)
+    if fname is not None:
+        sav_fig(fname)
     plt.show()
 
-def plt_sclr_logCmp(param, ress, labels, title="Convergence", xlabel="h_inv", ylabel="Error", tempo=None):
+def plt_sclr_logCmp(param, ress, labels, title="Convergence", xlabel=r"$h^{-1}$", ylabel="Error", tempo=None, fname=None):
     """
     Plots several scalars in one log-log figure, usually errors to compare.
 
@@ -128,18 +157,22 @@ def plt_sclr_logCmp(param, ress, labels, title="Convergence", xlabel="h_inv", yl
         legend labels, one per curve.
     tempo - float | None
         slope of reference line param**tempo, drawn through the first point of ress[0].
+    fname - string | None
+        if given, figure is saved to asst/fname
     """
     param = np.asarray(param, dtype=float)
     plt.figure()
     for res, label in zip(ress, labels):
         plt.loglog(param, res, marker='o', label=label)
     if tempo is not None:
-        plt.loglog(param, ress[0][0] * (param / param[0])**tempo, linestyle='--', c='k', label=f"h^{-tempo:g}")
+        plt.loglog(param, ress[0][0] * (param / param[0])**tempo, linestyle='--', c='k', label=f"$h^{{{-tempo:g}}}$")
     plt.xlabel(xlabel)
     plt.ylabel(ylabel)
     plt.title(title)
     plt.legend()
     plt.grid(True, which="both", linestyle="--", linewidth=0.5)
+    if fname is not None:
+        sav_fig(fname)
     plt.show()
 
 def plt_sclr(param, res, title="Convergence", xlabel="h", ylabel="Error", tempo=None):
@@ -156,20 +189,22 @@ def plt_sclr(param, res, title="Convergence", xlabel="h", ylabel="Error", tempo=
     plt.figure()
     plt.plot(param, res)
     if tempo is not None:
-        plt.plot(param, (res[0]/param[0]) * param**(tempo), marker='o', c='r')
+        plt.plot(param, res[0] * (np.asarray(param, dtype=float) / param[0])**tempo, linestyle='--', c='k')
     plt.xlabel(xlabel)
     plt.ylabel(ylabel)
     plt.title(title)
     plt.grid(True, which="both", linestyle="--", linewidth=0.5)
     plt.show()    
 
-def plt_fcts_byTag(mesh, mt):
+def plt_fcts_byTag(mesh, mt, fname=None):
     '''
         Plots facets in mesh, tagged by meshtags mt.
         ----------
         mesh - mesh
         mt - meshtags
             For facets, one dimension lower than mesh dim.
+        fname - string | None
+            if given, screenshot is saved to asst/fname when the window is closed
     '''
     fdim = mesh.topology.dim - 1
     # create facet geometry for plotting
@@ -188,4 +223,6 @@ def plt_fcts_byTag(mesh, mt):
     plotter = pv.Plotter()
     plotter.add_mesh(grid, scalars="tag", show_edges=True, cmap="viridis", categories=True)
     plotter.view_xy()
-    plotter.show()
+    if fname is not None:
+        os.makedirs(ASST, exist_ok=True)
+    plotter.show(screenshot=None if fname is None else os.path.join(ASST, fname))

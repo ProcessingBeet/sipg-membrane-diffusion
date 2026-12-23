@@ -8,7 +8,7 @@ obj:
     rhs - right hand side of variational problem;
 
 subtypes:
-    sipgKacz - symmetrical internal penalty;
+    sipgKacz - symmetric interior penalty, Kedem-Katchalsky membrane;
 
 variations:
     poss - Poisson problem, -Δu = f;
@@ -17,6 +17,12 @@ variations:
 Parameters order: 
 
 1. trial function + test function 2. domain parameters 3. model parameters 4. discretization parameters
+
+Notation (as in the thesis):
+    he    - h_e, facet length (ufl.FacetArea),
+    eta   - penalty parameter, the same on interior non-membrane facets and on the exterior boundary,
+    eps_e - membrane permeability, the membrane term is eps_e^{-1} [u].[v] on Gamma_i,
+    dS_int, dS_mem, ds_ext - facets of E_h^0 - E_i, E_i and E_h^boundary (meshtags 2, 1, untagged).
 '''
 
 
@@ -26,9 +32,9 @@ def form_sipgKacz_poss(
     # 1.
         u, v, 
     # 2.
-        dS_int, dS_mem, h, n,
+        dS_int, dS_mem, he, n,
     # 3. 
-        sigma, T=None
+        eta, eps_e=None
     ):
     """
     SIPG bilinear form a(u, v).
@@ -36,36 +42,35 @@ def form_sipgKacz_poss(
     Parameters
     ----------
     u, v      - trial / test functions
-    dx        - volume measure
     dS_int    - interior facet measure (dS(2) - non-membrane interfaces)
     dS_mem    - membrane facet measure  (dS(1))
-    h         - cell size (CellDiameter or similar)
+    he        - facet length h_e (FacetArea)
     n         - FacetNormal
-    sigma     - SIPG penalty parameter
-    T         - transmission coefficient; if None, membrane treated as plain SIPG
+    eta       - SIPG penalty parameter
+    eps_e     - membrane permeability; if None, membrane treated as plain SIPG
 
-    returns a : uhl 
+    returns a : ufl form
     """
     # volume term
     a = inner(grad(u), grad(v)) * dx
 
     # interior interfaces (non-membrane)
     a += (
-          (sigma / avg(h)) * inner(jump(u, n), jump(v, n)) * dS_int
+          (eta / avg(he)) * inner(jump(u, n), jump(v, n)) * dS_int
         - inner(jump(u, n), avg(grad(v))) * dS_int
         - inner(avg(grad(u)), jump(v, n)) * dS_int
     )
 
-    if T is None:
+    if eps_e is None:
         # membrane without transmission – plain SIPG
         a += (
-              (sigma / avg(h)) * inner(jump(u, n), jump(v, n)) * dS_mem
+              (eta / avg(he)) * inner(jump(u, n), jump(v, n)) * dS_mem
             - inner(jump(u, n), avg(grad(v))) * dS_mem
             - inner(avg(grad(u)), jump(v, n)) * dS_mem
         )
     else:
-        # membrane with transmission – replace SIPG penalty by Kaczalski
-        a += T('+') * inner(jump(u, n), jump(v, n)) * dS_mem
+        # membrane with transmission – replace SIPG penalty by Kedem-Katchalsky term
+        a += (1.0 / eps_e('+')) * inner(jump(u, n), jump(v, n)) * dS_mem
 
     return a
 
@@ -75,51 +80,31 @@ def form_sipgKacz_poss_Nitche(
     u, v,
     # 2.
     dS_int, dS_mem, ds_ext,
-    h, n,
+    he, n,
     # 3.
-    sigma, gamma, T=None,
+    eta, eps_e=None,
     ):
     """
-    SIPG bilinear form a(u, v), with weak (Nitsche) imposition of the
-    exterior Dirichlet condition.
+    SIPG bilinear form B_sipg(u, v), with weak (Nitsche) imposition of the
+    exterior Dirichlet condition, one penalty eta on all non-membrane facets.
 
     Parameters
     ----------
     u, v      - trial / test functions
     dS_int    - interior facet measure (dS(2) - non-membrane interfaces)
     dS_mem    - membrane facet measure  (dS(1))
-    ds_ext    - exterior boundary measure (ds(3) - outer Dirichlet boundary)
-    h         - cell size (CellDiameter or similar)
+    ds_ext    - exterior boundary measure (ds)
+    he        - facet length h_e (FacetArea)
     n         - FacetNormal
-    sigma     - SIPG penalty parameter (interior facets)
-    gamma     - Nitsche penalty parameter (exterior boundary)
-    T         - transmission coefficient; if None, membrane treated as plain SIPG
+    eta       - penalty parameter (interior facets and exterior boundary)
+    eps_e     - membrane permeability; if None, membrane treated as plain SIPG
     returns a : ufl form
     """
-    # volume term
-    a = inner(grad(u), grad(v)) * dx
-
-    # interior interfaces (non-membrane)
-    a += (
-          (sigma / avg(h)) * inner(jump(u, n), jump(v, n)) * dS_int
-        - inner(jump(u, n), avg(grad(v))) * dS_int
-        - inner(avg(grad(u)), jump(v, n)) * dS_int
-    )
-
-    if T is None:
-        # membrane without transmission – plain SIPG
-        a += (
-              (sigma / avg(h)) * inner(jump(u, n), jump(v, n)) * dS_mem
-            - inner(jump(u, n), avg(grad(v))) * dS_mem
-            - inner(avg(grad(u)), jump(v, n)) * dS_mem
-        )
-    else:
-        # membrane with transmission – replace SIPG penalty by Kaczalski
-        a += T('+') * inner(jump(u, n), jump(v, n)) * dS_mem
+    a = form_sipgKacz_poss(u, v, dS_int, dS_mem, he, n, eta, eps_e)
 
     # exterior boundary – weak (Nitsche) Dirichlet imposition
     a += (
-          (gamma / h) * inner(u, v) * ds_ext
+          (eta / he) * inner(u, v) * ds_ext
         - inner(inner(grad(u), n), v) * ds_ext
         - inner(inner(grad(v), n), u) * ds_ext
     )
@@ -131,11 +116,11 @@ def lhs_sipgKacz_poss(
     #1. 
         v, 
     #2. 
-        dS_int, dS_mem, h, n, 
+        dS_int, dS_mem, he, n, 
     #3. 
-        f, T, g,
+        f, eps_e, g,
     #4. 
-        sigma, qdeg=None
+        eta, qdeg=None
     ):
     """
     Linear form L(v) for form_sipgKacz_poss() function.
@@ -143,11 +128,9 @@ def lhs_sipgKacz_poss(
     Parameters
     ----------
     v         - test function
+    dS_int, dS_mem, he, n, eps_e, eta - as in form_sipgKacz_poss()
     f         - source term (volume)
-    dx        - volume measure
-    g         - Neumann / Robin boundary data; if None, only volume term
-    ds_ext    - exterior boundary measure (required when g is not None)
-    sigma, h, n - needed for SIPG boundary flux when g is Dirichlet lift
+    g         - Dirichlet lift; if None, only volume term
     qdeg      - quadrature degree for f term; None lets UFL estimate it
 
     returns L
@@ -156,7 +139,7 @@ def lhs_sipgKacz_poss(
     L = inner(f, v) * dx_f
 
     if g is not None:
-        L -= form_sipgKacz_poss(g, v, dS_int, dS_mem, h, n, sigma, T)
+        L -= form_sipgKacz_poss(g, v, dS_int, dS_mem, he, n, eta, eps_e)
 
     return L
 
@@ -164,24 +147,24 @@ def lhs_sipgKacz_poss_Nitche(
     # 1.
     v,
     # 2.
-    ds_ext, h, n,
+    ds_ext, he, n,
     # 3.
     f, g,
     # 4.
-    gamma, qdeg=None,
+    eta, qdeg=None,
     ):
     """
-    Linear form L(v) for form_sipgKacz_poss(), with weak (Nitsche)
-    imposition of the exterior Dirichlet condition g.
+    Linear form F(v) = (f, v) + int_{dOmega} g (eta h_e^{-1} v - grad v . n)
+    for form_sipgKacz_poss_Nitche().
 
     Parameters
     ----------
     v         - test function
-    ds_ext    - exterior boundary measure (ds(3))
-    h, n      - cell size / facet normal (must match a())
+    ds_ext    - exterior boundary measure (ds)
+    he, n     - facet length / facet normal (must match a())
     f         - source term (volume)
     g         - Dirichlet data on exterior boundary; None -> homogeneous
-    gamma     - Nitsche penalty parameter (must match a())
+    eta       - penalty parameter (must match a())
     qdeg      - quadrature degree for f term; None lets UFL estimate it
     returns L
     """
@@ -190,7 +173,7 @@ def lhs_sipgKacz_poss_Nitche(
 
     if g is not None:
         L += (
-              (gamma / h) * inner(g, v) * ds_ext
+              (eta / he) * inner(g, v) * ds_ext
             - inner(inner(grad(v), n), g) * ds_ext
         )
 
